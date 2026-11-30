@@ -9,6 +9,7 @@ import io.kestra.core.mcp.models.McpServer;
 import io.kestra.core.tenant.TenantService;
 import io.kestra.mcp.McpServerCache;
 import io.kestra.webserver.services.BasicAuthService;
+import io.kestra.webserver.services.identity.IdentityService;
 
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.http.HttpRequest;
@@ -36,15 +37,22 @@ public class McpServerAuthenticationFilter implements HttpServerFilter {
     private final McpServerCache mcpServerCache;
     private final BasicAuthService basicAuthService;
     private final TenantService tenantService;
+    private final Optional<IdentityService> identityService;
 
-    @Inject
     public McpServerAuthenticationFilter(
         McpServerCache mcpServerCache,
         BasicAuthService basicAuthService,
         TenantService tenantService) {
+        this(mcpServerCache, basicAuthService, tenantService, Optional.empty());
+    }
+
+    @Inject
+    public McpServerAuthenticationFilter(McpServerCache mcpServerCache, BasicAuthService basicAuthService,
+        TenantService tenantService, Optional<IdentityService> identityService) {
         this.mcpServerCache = mcpServerCache;
         this.basicAuthService = basicAuthService;
         this.tenantService = tenantService;
+        this.identityService = identityService;
     }
 
     @Override
@@ -77,8 +85,7 @@ public class McpServerAuthenticationFilter implements HttpServerFilter {
             return chain.proceed(request);
         }
 
-        // PRIVATE server: require Basic auth regardless of enabled state
-        if (basicAuthService.isAuthenticated(request)) {
+        if (identityService.map(identity -> identity.authenticate(request).isPresent()).orElseGet(() -> basicAuthService.isAuthenticated(request))) {
             request.getAttributes().put(MCP_AUTH_HANDLED, true);
             return chain.proceed(request);
         }

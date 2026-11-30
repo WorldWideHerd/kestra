@@ -27,6 +27,7 @@ import io.kestra.mcp.PlatformMcpServerProvider;
 import io.kestra.webserver.configuration.CookiesConfiguration;
 import io.kestra.webserver.services.BasicAuthCredentials;
 import io.kestra.webserver.services.BasicAuthService;
+import io.kestra.webserver.services.identity.IdentityService;
 import io.kestra.webserver.services.ai.AiServiceManager;
 
 import io.micronaut.context.ApplicationContext;
@@ -80,6 +81,9 @@ public class MiscController {
 
     @Inject
     Optional<BasicAuthService> basicAuthService = Optional.empty();
+
+    @Inject
+    Optional<IdentityService> identityService = Optional.empty();
 
     @Inject
     Optional<AiServiceManager> aiServiceManager = Optional.empty();
@@ -168,7 +172,8 @@ public class MiscController {
             .isMcpServerEnabled(applicationContext.containsBean(PlatformMcpServerProvider.class))
             .isAiApiKeyConfigured(aiServiceManager.map(AiServiceManager::hasConfiguredProvider).orElse(false))
             .isBasicAuthInitialized(isBasicAuthInitialized())
-            .isBasicAuthManagedByConfig(basicAuthService.map(BasicAuthService::isManagedByConfig).orElse(false))
+            .isBasicAuthManagedByConfig(identityService.isEmpty() && basicAuthService.map(BasicAuthService::isManagedByConfig).orElse(false))
+            .identityEnabled(identityService.isPresent())
             .systemNamespace(systemFlowsConfiguration.namespace())
             .hiddenLabelsPrefixes(hiddenLabelsPrefixes)
             .url(kestraUrl)
@@ -200,7 +205,8 @@ public class MiscController {
     }
 
     private boolean isBasicAuthInitialized() {
-        return basicAuthService.map(BasicAuthService::isBasicAuthInitialized).orElse(false);
+        return identityService.map(IdentityService::isInitialized)
+            .orElseGet(() -> basicAuthService.map(BasicAuthService::isBasicAuthInitialized).orElse(false));
     }
 
     /**
@@ -228,11 +234,16 @@ public class MiscController {
     @ExecuteOn(TaskExecutors.IO)
     @Operation(
         tags = { "Misc" }, summary = "Configure basic authentication for the instance.",
-        description = "Sets up basic authentication credentials. Once credentials already exist, the request must also carry the current password. Rejected when the credentials are set in the configuration file."
+        description = "In local identity mode, creates the initial owner once. Otherwise sets Basic Authentication credentials; changing existing credentials requires the current password and is rejected when credentials are managed by configuration."
     )
     public MutableHttpResponse<?> createBasicAuth(
         HttpRequest<?> request,
         @RequestBody @Valid @Body BasicAuthCredentials basicAuthCredentials) {
+        if (identityService.isPresent()) {
+            var identity = identityService.get();
+            var owner = identity.initialize(basicAuthCredentials.getUsername(), basicAuthCredentials.getPassword());
+            return identity.signIn(request, owner, HttpResponse.noContent());
+        }
         BasicAuthService service = basicAuthService
             .orElseThrow(() -> new IllegalStateException("basicAuthService bean is required in OSS"));
 
@@ -264,6 +275,9 @@ public class MiscController {
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Misc" }, summary = "Retrieve the instance configuration.", description = "Global endpoint available to all users.")
     public List<String> getBasicAuthConfigErrors() {
+        if (identityService.isPresent()) {
+            return List.of();
+        }
         return basicAuthService
             .orElseThrow(() -> new IllegalStateException("basicAuthService bean is required in OSS"))
             .validationErrors();
@@ -272,10 +286,16 @@ public class MiscController {
     @Post("/login")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(
-        tags = { "Misc" }, summary = "Authenticate with basic auth credentials.",
-        description = "On success, issues an HttpOnly session cookie holding the credentials, plus a non-HttpOnly flag cookie the UI reads to know it is logged in."
+        tags = { "Misc" }, summary = "Authenticate with email and password.",
+        description = "In local identity mode, issues an opaque, expiring, revocable HttpOnly session cookie. Legacy Basic Authentication instead issues a credential cookie. Both modes issue a non-secret flag cookie for the UI."
     )
     public MutableHttpResponse<?> login(HttpRequest<?> request, @Body LoginRequest loginRequest) {
+        if (identityService.isPresent()) {
+            var identity = identityService.get();
+            return identity.login(request, loginRequest.username(), loginRequest.password())
+                .map(user -> identity.signIn(request, user, HttpResponse.noContent()))
+                .orElseGet(HttpResponse::unauthorized);
+        }
         BasicAuthService service = basicAuthService
             .orElseThrow(() -> new IllegalStateException("basicAuthService bean is required in OSS"));
 
@@ -291,8 +311,11 @@ public class MiscController {
 
     @Post("/logout")
     @ExecuteOn(TaskExecutors.IO)
-    @Operation(tags = { "Misc" }, summary = "Clear the basic auth session cookie.")
+    @Operation(tags = { "Misc" }, summary = "Log out and clear authentication cookies. Revokes the session in local identity mode.")
     public MutableHttpResponse<?> logout(HttpRequest<?> request) {
+        if (identityService.isPresent()) {
+            return identityService.get().signOut(request, HttpResponse.noContent());
+        }
         boolean secure = cookiesConfiguration.isSecure(request);
 
         Cookie cookie = Cookie.of(BasicAuthService.BASIC_AUTH_COOKIE_NAME, "")
@@ -400,6 +423,9 @@ public class MiscController {
         Boolean isPluginEndpointsEnabled;
 
         Boolean isMcpServerEnabled;
+
+        @JsonInclude
+        Boolean identityEnabled;
     }
 
     @Value

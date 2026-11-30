@@ -8,6 +8,7 @@ import org.reactivestreams.Publisher;
 
 import io.kestra.webserver.annotation.AnonymousAccess;
 import io.kestra.webserver.services.BasicAuthService;
+import io.kestra.webserver.services.identity.IdentityService;
 import io.kestra.webserver.utils.RequestUtils;
 
 import io.micronaut.context.annotation.Requires;
@@ -39,13 +40,20 @@ public class AuthenticationFilter implements HttpServerFilter {
 
     private final BasicAuthService basicAuthService;
     private final String contextPath;
+    private final Optional<IdentityService> identityService;
 
-    @Inject
     public AuthenticationFilter(
         BasicAuthService basicAuthService,
         @Value("${micronaut.server.context-path:}") String contextPath) {
+        this(basicAuthService, contextPath, Optional.empty());
+    }
+
+    @Inject
+    public AuthenticationFilter(BasicAuthService basicAuthService,
+        @Value("${micronaut.server.context-path:}") String contextPath, Optional<IdentityService> identityService) {
         this.basicAuthService = Objects.requireNonNull(basicAuthService);
         this.contextPath = RequestUtils.normalizeContextPath(contextPath);
+        this.identityService = identityService;
     }
 
     @Override
@@ -78,8 +86,10 @@ public class AuthenticationFilter implements HttpServerFilter {
             {
                 boolean isConfigEndpoint = "/api/v1/configs/login".equals(normalizedPath)
                     || "/api/v1/login".equals(normalizedPath)
+                    || (identityService.isPresent() && "/api/v1/logout".equals(normalizedPath))
+                    || (identityService.isPresent() && "/api/v1/basicAuthValidationErrors".equals(normalizedPath))
                     || ((normalizedPath.matches("/api/v1(/[^/]+)?/basicAuth") || "/api/v1/basicAuthValidationErrors".equals(normalizedPath))
-                        && !basicAuthService.isBasicAuthInitialized());
+                        && !identityService.map(IdentityService::isInitialized).orElseGet(basicAuthService::isBasicAuthInitialized));
 
                 // A path prefix is not an identity: the router resolves it, so the route it picked must
                 // itself opt into anonymous access (GHSA-j5cv-8rw9-vv2p).
@@ -96,7 +106,9 @@ public class AuthenticationFilter implements HttpServerFilter {
                     return chain.proceed(request);
                 }
 
-                if (!basicAuthService.isAuthenticated(request)) {
+                boolean authenticated = identityService.map(identity -> identity.authenticate(request).isPresent())
+                    .orElseGet(() -> basicAuthService.isAuthenticated(request));
+                if (!authenticated) {
                     Boolean isFromLoginPage = Optional.ofNullable(request.getHeaders().get("Referer"))
                         .map(referer -> referer.split("\\?")[0].endsWith("/login"))
                         .orElse(false);

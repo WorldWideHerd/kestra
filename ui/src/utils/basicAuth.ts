@@ -2,8 +2,7 @@ import {apiUrlWithoutTenants} from "override/utils/route"
 import {getCsrfToken} from "./csrf"
 import {useClient} from "@kestra-io/kestra-sdk"
 
-// The BASIC_AUTH cookie itself is HttpOnly and issued by the server (see MiscController#login/#logout).
-// The server also issues this non-HttpOnly cookie in lockstep, mirroring whether BASIC_AUTH is set;
+// The server issues this non-HttpOnly flag alongside the HttpOnly authentication cookie in either mode.
 const AUTH_FLAG_COOKIE_NAME = "kestraBasicAuthenticated"
 
 export async function logout() {

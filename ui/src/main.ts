@@ -20,6 +20,8 @@ import {useCoreStore} from "./stores/core"
 import {useLayoutStore} from "./stores/layout"
 import {useUnsavedChangesStore} from "./stores/unsavedChanges"
 import {useMiscStore} from "override/stores/misc"
+import {useAuthStore} from "override/stores/auth"
+import {identityEnabled} from "./utils/identity"
 import {baseUrl} from "override/utils/route"
 import {TASK_ICON_INJECTION_KEY} from "@kestra-io/design-system"
 import TaskIcon from "./components/plugins/TaskIcon.vue"
@@ -57,6 +59,7 @@ function setupAxios(router: Router) {
     const layoutStore = useLayoutStore()
 
     function beforeLogout() {
+        useAuthStore().identity = undefined
         document.body.classList.add("login")
         unsavedChangesStore.unsavedChange = false
         layoutStore.setTopNavbar(undefined)
@@ -85,7 +88,10 @@ function setupAxios(router: Router) {
                     if (!BasicAuth.isLoggedIn()) throw new Error("The basic-auth session is not back yet.")
                 },
             })
-            if (reauthenticated) return true
+            if (reauthenticated) {
+                await useAuthStore().loadIdentity(identityEnabled(useMiscStore().configs))
+                return true
+            }
             beforeLogout()
             navigateToLogin()
             return false
@@ -161,7 +167,8 @@ async function beforeResolve(router: Router, to: RouteLocationNormalized, from: 
         }
 
         // Now that the user is authenticated, load the full instance configuration.
-        await miscStore.loadConfigs()
+        const configs = await miscStore.loadConfigs()
+        await useAuthStore().loadIdentity(identityEnabled(configs))
     } catch (error) {
         console.error("Error during authentication check:", error)
         return handleAuthError(to, error)

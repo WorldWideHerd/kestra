@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import io.kestra.webserver.services.identity.IdentityService;
+
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
@@ -88,6 +90,7 @@ public class CsrfTokenFilter implements Ordered {
 
     private boolean hasAmbientCredential(@NonNull HttpRequest<?> request) {
         return request.getCookies().findCookie(BASIC_AUTH_COOKIE_NAME).isPresent()
+            || request.getCookies().findCookie(IdentityService.SESSION_COOKIE).isPresent()
             || request.getCookies().findCookie(JWT_COOKIE_NAME).isPresent()
             || (hasBasicAuthorizationHeader(request) && isBrowserRequest(request));
     }

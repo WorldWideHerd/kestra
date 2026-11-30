@@ -5,6 +5,7 @@ import java.util.Base64;
 import org.junit.jupiter.api.Test;
 
 import io.kestra.webserver.services.BasicAuthService;
+import io.kestra.webserver.services.identity.IdentityService;
 
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
@@ -23,6 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @MicronautTest
 class CsrfTokenFilterTest {
+    @Test
+    void shouldRejectPostWithIdentitySessionAndNoCsrfToken() {
+        var request = HttpRequest.POST("/api/v1/main/executions/webhook/unit_test/webhook_test", "")
+            .cookie(Cookie.of(IdentityService.SESSION_COOKIE, "opaque-session"));
+        HttpClientResponseException exception = assertThrows(HttpClientResponseException.class, () -> client.toBlocking().exchange(request));
+        assertThat(exception.getStatus().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+    }
+
     @Inject
     @Client("/")
     private ReactorHttpClient client;

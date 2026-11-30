@@ -36,6 +36,7 @@ import ShieldCheckOutline from "vue-material-design-icons/ShieldCheckOutline.vue
 import RocketLaunchOutline from "vue-material-design-icons/RocketLaunchOutline.vue"
 import McpIcon from "../../components/McpIcon.vue"
 import {useAiEnabled} from "../../composables/useAiEnabled"
+import {useAuthStore} from "override/stores/auth"
 
 export type MenuItem = {
     id?: string; // Generated at the end of menu computation
@@ -62,6 +63,7 @@ export function useLeftMenu() {
 
     const {t} = useI18n({useScope: "global"})
     const aiEnabled = useAiEnabled()
+    const authStore = useAuthStore()
 
     /**
      * Returns the names of all registered routes whose name starts with the given prefix.
@@ -399,15 +401,16 @@ export function useLeftMenu() {
                     {
                         id: "iam",
                         title: t("iam"),
-                        routes: routeStartWith("admin/iam"),
+                        routes: routeStartWith(authStore.identity ? "identity/users" : "admin/iam"),
                         href: {
-                            name: "admin/iam",
+                            name: authStore.identity ? "identity/users" : "admin/iam",
                         },
+                        hidden: authStore.identity !== undefined && !authStore.identity.owner,
                         icon: {
                             element: ShieldAccount,
                         },
                         attributes: {
-                            locked: true,
+                            locked: authStore.identity === undefined,
                         },
                     },
                 ],

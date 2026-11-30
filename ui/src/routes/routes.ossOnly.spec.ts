@@ -43,6 +43,6 @@ describe("routes ossOnly marker", () => {
 
         // Then
         // Flagging a route removes it from EE, so any addition should surface in this diff.
-        expect(ossOnlyNames).toEqual(["setup", ...DEMO_PAGES])
+        expect(ossOnlyNames).toEqual(["identity/users", "setup", ...DEMO_PAGES])
     })
 })

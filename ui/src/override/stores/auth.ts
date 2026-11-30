@@ -1,4 +1,5 @@
 import {defineStore} from "pinia"
+import {currentIdentity, type IdentityUser} from "../../utils/identity"
 
 export class Me {
     instanceOwner = false
@@ -48,9 +49,14 @@ export const useAuthStore = defineStore("auth", {
         user: new Me() as Me | undefined,
         isLogged: true,
         auths: undefined as AuthMethods | undefined,
+        identity: undefined as IdentityUser | undefined,
     }),
     actions: {
+        async loadIdentity(enabled: boolean) {
+            this.identity = enabled ? await currentIdentity() : undefined
+        },
         logout(){
+            this.identity = undefined
             return Promise.resolve(true)
         },
         correction(){

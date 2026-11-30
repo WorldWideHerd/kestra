@@ -12,10 +12,14 @@
             <div class="menu">
                 <div class="identity">
                     <img class="logo" :src="KS_LOGO" alt="Kestra">
-                    <KsText class="name" truncated>{{ $t("kestra") }}</KsText>
+                    <KsText class="name" truncated>{{ authStore.identity?.email ?? $t("kestra") }}</KsText>
                 </div>
 
                 <KsDropdownMenu>
+                    <KsDropdownItem v-if="authStore.identity?.owner" command="identity" data-test="identity-menu-item">
+                        <KsIcon size="sm"><AccountGroupOutline /></KsIcon>
+                        {{ $t("iam") }}
+                    </KsDropdownItem>
                     <KsDropdownItem command="tour">
                         <KsIcon size="sm">
                             <RocketLaunchOutline />
@@ -62,10 +66,12 @@
     import Logout from "vue-material-design-icons/Logout.vue"
     import RocketLaunchOutline from "vue-material-design-icons/RocketLaunchOutline.vue"
     import Slack from "vue-material-design-icons/Slack.vue"
+    import AccountGroupOutline from "vue-material-design-icons/AccountGroupOutline.vue"
     import KS_LOGO from "../../../assets/ks-logo-small.svg"
     import * as BasicAuth from "../../../utils/basicAuth"
     import VersionMenuItem from "../../../components/layout/VersionMenuItem.vue"
     import {useMiscStore} from "override/stores/misc"
+    import {useAuthStore} from "override/stores/auth"
     import ChangePasswordDialog from "../../../components/basicauth/ChangePasswordDialog.vue"
 
     const SLACK_URL = "https://kestra.io/slack?utm_source=app&utm_medium=referral&utm_campaign=top-auth"
@@ -75,6 +81,7 @@
     const axios = useClient()
 
     const miscStore = useMiscStore()
+    const authStore = useAuthStore()
 
     const changePasswordVisible = ref(false)
     const canChangePassword = computed(() => miscStore.configs?.isBasicAuthManagedByConfig !== true)
@@ -92,13 +99,16 @@
             window.open(SLACK_URL, "_blank", "noopener")
         } else if (command === "changePassword") {
             changePasswordVisible.value = true
+        } else if (command === "identity") {
+            router.push({name: "identity/users"})
         } else if (command === "logout") {
             logout()
         }
     }
 
-    function logout() {
-        BasicAuth.logout()
+    async function logout() {
+        await BasicAuth.logout()
+        authStore.identity = undefined
         delete axios.defaults.headers.common["Authorization"]
         router.push({name: "login"})
     }

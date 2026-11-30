@@ -6,7 +6,7 @@
         data-test="change-password-dialog"
     >
         <KsForm labelPosition="top" :model="form" @submit.prevent="submit">
-            <KsFormItem :label="$t('setup.form.username')">
+            <KsFormItem v-if="!isIdentity" :label="$t('setup.form.username')">
                 <KsInput v-model="form.username" type="email" autocomplete="username" data-test="change-password-username" />
             </KsFormItem>
             <KsFormItem :label="$t('change_password.current_password')">
@@ -73,6 +73,8 @@
     import {useI18n} from "vue-i18n"
     import {asProblem} from "@kestra-io/kestra-sdk"
     import {useMiscStore} from "override/stores/misc"
+    import {useAuthStore} from "override/stores/auth"
+    import {changeIdentityPassword, identityEnabled} from "../../utils/identity"
     import {useToast} from "../../utils/toast"
     import {problemDetail, problemFieldMessage} from "../../utils/problem"
 
@@ -81,6 +83,8 @@
     const {t, te} = useI18n()
     const toast = useToast()
     const miscStore = useMiscStore()
+    const authStore = useAuthStore()
+    const isIdentity = computed(() => identityEnabled(miscStore.configs))
 
     const emptyForm = () => ({username: "", currentPassword: "", password: ""})
 
@@ -99,7 +103,7 @@
     )
 
     const canSubmit = computed(() =>
-        form.value.username.trim().length > 0 &&
+        (isIdentity.value || form.value.username.trim().length > 0) &&
         form.value.currentPassword.length > 0 &&
         isPasswordValid.value &&
         passwordsMatch.value,
@@ -119,7 +123,11 @@
         submitting.value = true
         serverErrors.value = []
         try {
-            await miscStore.changeBasicAuth({...form.value, username: form.value.username.trim()})
+            if (isIdentity.value) {
+                authStore.identity = await changeIdentityPassword(form.value.currentPassword, form.value.password)
+            } else {
+                await miscStore.changeBasicAuth({...form.value, username: form.value.username.trim()})
+            }
             toast.success(t("change_password.success"))
             visible.value = false
         } catch (error) {
