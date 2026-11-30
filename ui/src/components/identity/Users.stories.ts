@@ -6,8 +6,8 @@ import {mockResponse, mockStoryApiRoutes, type ApiRouteContext} from "../../../.
 import type {IdentityUser} from "../../utils/identity"
 import Users from "./Users.vue"
 
-const OWNER: IdentityUser = {id: "local-owner", email: "owner@example.com", name: "Owner", owner: true, disabled: false, createdAt: "2026-11-30T10:00:00Z"}
-const MEMBER: IdentityUser = {...OWNER, id: "member", email: "member@example.com", name: "Member", owner: false}
+const OWNER: IdentityUser = {id: "local-owner", email: "owner@example.com", name: "Owner", owner: true, disabled: false, createdAt: "2026-11-30T10:00:00Z", role: "ADMIN", namespaces: ["*"]}
+const MEMBER: IdentityUser = {...OWNER, id: "member", email: "member@example.com", name: "Member", owner: false, role: "VIEWER", namespaces: ["company.team"]}
 const create = fn()
 const update = fn()
 
@@ -17,7 +17,7 @@ const meta: Meta<typeof Users> = {
     decorators: [(story, context) => ({
         components: {story},
         setup() {
-            useAuthStore().identity = context.parameters.owner === false ? MEMBER : OWNER
+            useAuthStore().identity = context.parameters.account ?? (context.parameters.owner === false ? MEMBER : OWNER)
         },
         template: "<div style=\"height: 100vh\"><story /></div>",
     })],
@@ -46,7 +46,7 @@ export const CreateAccount: Story = {
         await userEvent.type(dialog.getByLabelText("Name"), "New member")
         await userEvent.type(dialog.getByLabelText("Password"), "MemberPassword1")
         await userEvent.click(dialog.getByRole("button", {name: "Save"}))
-        await waitFor(() => expect(create).toHaveBeenCalledWith({email: "new@example.com", name: "New member", password: "MemberPassword1"}))
+        await waitFor(() => expect(create).toHaveBeenCalledWith({email: "new@example.com", name: "New member", password: "MemberPassword1", role: "VIEWER", namespaces: []}))
     },
 }
 
@@ -59,7 +59,7 @@ export const DisableAccount: Story = {
         const dialog = within(await within(document.body).findByRole("dialog"))
         await userEvent.click(dialog.getByRole("switch"))
         await userEvent.click(dialog.getByRole("button", {name: "Save"}))
-        await waitFor(() => expect(update).toHaveBeenCalledWith({name: "Member", disabled: true}))
+        await waitFor(() => expect(update).toHaveBeenCalledWith({name: "Member", disabled: true, role: "VIEWER", namespaces: ["company.team"]}))
     },
 }
 
@@ -103,7 +103,7 @@ export const ResetPassword: Story = {
         await expect(dialog.getByLabelText("Email")).toBeDisabled()
         await userEvent.type(dialog.getByLabelText("Password"), "ResetPassword2")
         await userEvent.click(dialog.getByRole("button", {name: "Save"}))
-        await waitFor(() => expect(update).toHaveBeenCalledWith({name: "Member", disabled: false, password: "ResetPassword2"}))
+        await waitFor(() => expect(update).toHaveBeenCalledWith({name: "Member", disabled: false, password: "ResetPassword2", role: "VIEWER", namespaces: ["company.team"]}))
     },
 }
 
@@ -195,5 +195,55 @@ export const PaginationLoadsTheRequestedPage: Story = {
         await userEvent.click(canvas.getByRole("button", {name: /next page/i}))
         await expect(await canvas.findByText("member25@example.com")).toBeVisible()
         await expect(canvas.queryByText("member0@example.com")).toBeNull()
+    },
+}
+
+export const AssignEditorNamespaces: Story = {
+    async play() {
+        const dialog = await openCreate()
+        await fillAccount(dialog)
+        await userEvent.click(dialog.getByRole("combobox"))
+        await userEvent.click(await within(document.body).findByRole("option", {name: "Editor"}))
+        await userEvent.type(dialog.getByLabelText("Namespaces"), "company.team\ncompany.other,company.team")
+        await userEvent.click(dialog.getByRole("button", {name: "Save"}))
+        await waitFor(() => expect(create).toHaveBeenCalledWith({email: "new@example.com", name: "New member", password: "MemberPassword1",
+            role: "EDITOR", namespaces: ["company.team", "company.other"]}))
+    },
+}
+
+export const InvalidNamespaceBlocksSubmission: Story = {
+    async play() {
+        const dialog = await openCreate()
+        await fillAccount(dialog)
+        await userEvent.type(dialog.getByLabelText("Namespaces"), "company.*")
+        await expect(dialog.getByRole("button", {name: "Save"})).toBeDisabled()
+        await expect(create).not.toHaveBeenCalled()
+        await userEvent.clear(dialog.getByLabelText("Namespaces"))
+        await userEvent.type(dialog.getByLabelText("Namespaces"), "company.team")
+        await expect(dialog.getByRole("button", {name: "Save"})).toBeEnabled()
+    },
+}
+
+export const OwnerAssignsAdministrator: Story = {
+    async play() {
+        const dialog = await openCreate()
+        await fillAccount(dialog)
+        await userEvent.click(dialog.getByRole("combobox"))
+        await userEvent.click(await within(document.body).findByRole("option", {name: "Admin"}))
+        await expect(dialog.queryByLabelText("Namespaces")).toBeNull()
+        await userEvent.click(dialog.getByRole("button", {name: "Save"}))
+        await waitFor(() => expect(create).toHaveBeenCalledWith({email: "new@example.com", name: "New member", password: "MemberPassword1",
+            role: "ADMIN", namespaces: ["*"]}))
+    },
+}
+
+export const AdministratorCannotAssignAdministrator: Story = {
+    parameters: {account: {...MEMBER, role: "ADMIN", namespaces: ["*"]}},
+    async play() {
+        const dialog = await openCreate()
+        await userEvent.click(dialog.getByRole("combobox"))
+        const body = within(document.body)
+        await waitFor(() => expect(body.getByRole("option", {name: "Editor"})).toBeVisible())
+        await expect(body.queryByRole("option", {name: "Admin"})).toBeNull()
     },
 }

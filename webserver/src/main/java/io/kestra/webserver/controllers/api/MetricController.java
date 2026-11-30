@@ -3,6 +3,7 @@ package io.kestra.webserver.controllers.api;
 import java.time.ZonedDateTime;
 import java.util.List;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.models.executions.MetricEntry;
 import io.kestra.core.models.executions.metrics.MetricAggregations;
 import io.kestra.core.repositories.MetricRepositoryInterface;
@@ -39,6 +40,7 @@ public class MetricController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}")
     @Operation(tags = { "Metrics" }, summary = "Get metrics for a specific execution")
+    @IdentityPermission
     public PagedResults<MetricEntry> searchByExecution(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "The execution id") @PathVariable String executionId,
@@ -57,6 +59,7 @@ public class MetricController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/names/{namespace}/{flowId}")
     @Operation(tags = { "Metrics" }, summary = "Get metrics names for a specific flow")
+    @IdentityPermission
     public List<String> listFlowMetrics(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow Id") @PathVariable String flowId) {
@@ -66,6 +69,7 @@ public class MetricController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/names/{namespace}/{flowId}/{taskId}")
     @Operation(tags = { "Metrics" }, summary = "Get metrics names for a specific task in a flow")
+    @IdentityPermission
     public List<String> listTaskMetrics(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow Id") @PathVariable String flowId,
@@ -76,6 +80,7 @@ public class MetricController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/tasks/{namespace}/{flowId}")
     @Operation(tags = { "Metrics" }, summary = "Get tasks id that have metrics for a specific flow, include deleted or renamed tasks")
+    @IdentityPermission
     public List<String> listTasksWithMetrics(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow Id") @PathVariable String flowId) {
@@ -85,6 +90,7 @@ public class MetricController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/aggregates/{namespace}/{flowId}/{metric}")
     @Operation(tags = { "Metrics" }, summary = "Get metrics aggregations for a specific flow")
+    @IdentityPermission
     public MetricAggregations aggregateMetricsFromFlow(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow Id") @PathVariable String flowId,
@@ -109,6 +115,7 @@ public class MetricController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/aggregates/{namespace}/{flowId}/{taskId}/{metric}")
     @Operation(tags = { "Metrics" }, summary = "Get metrics aggregations for a specific flow")
+    @IdentityPermission
     public MetricAggregations aggregateMetricsFromTask(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow Id") @PathVariable String flowId,

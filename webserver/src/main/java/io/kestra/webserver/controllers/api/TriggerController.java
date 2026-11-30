@@ -9,6 +9,8 @@ import java.util.Optional;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
+import io.kestra.webserver.services.identity.IdentityContext;
 import io.kestra.core.models.Label;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.QueryFilter.Resource;
@@ -38,6 +40,7 @@ import io.kestra.webserver.utils.QueryFilterUtils;
 import io.kestra.webserver.models.api.Pagination;
 
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MediaType;
@@ -92,6 +95,7 @@ public class TriggerController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/search")
     @Operation(tags = { "Triggers" }, summary = "Search for triggers")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public PagedResults<ApiTriggerAndState> searchTriggers(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
@@ -124,6 +128,7 @@ public class TriggerController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{namespace}/{flowId}")
     @Operation(tags = { "Triggers" }, summary = "Get all triggers for a flow")
+    @IdentityPermission
     public PagedResults<ApiTriggerState> searchTriggersForFlow(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "A string filter") @Nullable @QueryValue(value = "q") String query,
@@ -153,6 +158,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Unlock a trigger")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = ApiTriggerState.class)) })
     @ApiResponse(responseCode = "409", description = "If the trigger is already unlocked or is a realtime trigger")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<ApiTriggerState> unlockTrigger(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String flowId,
@@ -167,6 +173,7 @@ public class TriggerController {
     @Post(uri = "/unlock/by-triggers")
     @Operation(tags = { "Triggers" }, summary = "Unlock given triggers asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "triggers")
     public MutableHttpResponse<ApiAsyncOperationResponse> unlockTriggersByIds(
         @Parameter(description = "The triggers to unlock") @Body List<ApiTriggerId> triggers) {
         final String tenantId = tenantService.resolveTenant();
@@ -179,6 +186,7 @@ public class TriggerController {
     @Post(uri = "/unlock/by-query")
     @Operation(tags = { "Triggers" }, summary = "Unlock triggers by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> unlockTriggersByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.TRIGGER) List<QueryFilter> filters) {
@@ -195,6 +203,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Restart a trigger")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = ApiTriggerState.class)) })
     @ApiResponse(responseCode = "409", description = "If the trigger cannot be restarted")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<ApiTriggerState> restartTrigger(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String flowId,
@@ -214,6 +223,7 @@ public class TriggerController {
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = ApiTriggerState.class)) })
     @ApiResponse(responseCode = "409", description = "If the backfill cannot be created")
     @ApiResponse(responseCode = "422", description = "If the backfill end date is not after its start date, or if the trigger is not a schedule trigger")
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "request")
     public HttpResponse<ApiTriggerState> createBackfill(
         @Parameter(description = "The trigger that need the backfill to be created") @Body @Valid ApiCreateBackfillRequest request) {
         TriggerId triggerId = TriggerId.of(tenantService.resolveTenant(), request.namespace(), request.flowId(), request.triggerId());
@@ -229,6 +239,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Pause a backfill")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = ApiTriggerState.class)) })
     @ApiResponse(responseCode = "409", description = "If the backfill cannot be paused")
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "trigger")
     public HttpResponse<ApiTriggerState> pauseBackfill(
         @Parameter(description = "The trigger that need the backfill to be paused") @Body ApiTriggerId trigger) {
         TriggerState state = triggerStateService.setBackfillPaused(trigger.toTriggerId(tenantService.resolveTenant()), true);
@@ -239,6 +250,7 @@ public class TriggerController {
     @Post(uri = "/backfill/pause/by-triggers")
     @Operation(tags = { "Triggers" }, summary = "Pause backfill for given triggers asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "triggers")
     public MutableHttpResponse<ApiAsyncOperationResponse> pauseBackfillByIds(
         @Parameter(description = "The triggers that need the backfill to be paused") @Body List<ApiTriggerId> triggers) {
         final String tenantId = tenantService.resolveTenant();
@@ -251,6 +263,7 @@ public class TriggerController {
     @Post(uri = "/backfill/pause/by-query")
     @Operation(tags = { "Triggers" }, summary = "Pause backfill for triggers matching query asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> pauseBackfillByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.TRIGGER) List<QueryFilter> filters) {
@@ -264,6 +277,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Unpause a backfill")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = ApiTriggerState.class)) })
     @ApiResponse(responseCode = "409", description = "If the backfill cannot be resumed")
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "trigger")
     public HttpResponse<ApiTriggerState> unpauseBackfill(
         @Parameter(description = "The trigger that need the backfill to be resume") @Body ApiTriggerId trigger) {
         TriggerState state = triggerStateService.setBackfillPaused(trigger.toTriggerId(tenantService.resolveTenant()), false);
@@ -274,6 +288,7 @@ public class TriggerController {
     @Post(uri = "/backfill/unpause/by-triggers")
     @Operation(tags = { "Triggers" }, summary = "Unpause backfill for given triggers asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "triggers")
     public MutableHttpResponse<ApiAsyncOperationResponse> unpauseBackfillByIds(
         @Parameter(description = "The triggers that need the backfill to be resume") @Body List<ApiTriggerId> triggers) {
         final String tenantId = tenantService.resolveTenant();
@@ -286,6 +301,7 @@ public class TriggerController {
     @Post(uri = "/backfill/unpause/by-query")
     @Operation(tags = { "Triggers" }, summary = "Unpause backfill for triggers matching query asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> unpauseBackfillByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.TRIGGER) List<QueryFilter> filters) {
@@ -299,6 +315,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Delete a backfill")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = ApiTriggerState.class)) })
     @ApiResponse(responseCode = "409", description = "If the backfill cannot be deleted")
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "trigger")
     public HttpResponse<ApiTriggerState> deleteBackfill(
         @Parameter(description = "The trigger that need to have its backfill to be deleted") @Body ApiTriggerId trigger) {
         TriggerState state = triggerStateService.deleteBackfill(trigger.toTriggerId(tenantService.resolveTenant()));
@@ -309,6 +326,7 @@ public class TriggerController {
     @Post(uri = "/backfill/delete/by-triggers")
     @Operation(tags = { "Triggers" }, summary = "Delete backfill for given triggers asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "triggers")
     public MutableHttpResponse<ApiAsyncOperationResponse> deleteBackfillByIds(
         @Parameter(description = "The triggers that need the backfill to be deleted") @Body List<ApiTriggerId> triggers) {
         final String tenantId = tenantService.resolveTenant();
@@ -321,6 +339,7 @@ public class TriggerController {
     @Post(uri = "/backfill/delete/by-query")
     @Operation(tags = { "Triggers" }, summary = "Delete backfill for triggers matching query asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> deleteBackfillByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.TRIGGER) List<QueryFilter> filters) {
@@ -335,6 +354,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Delete orphan trigger state")
     @ApiResponse(responseCode = "204", description = "On success")
     @ApiResponse(responseCode = "409", description = "If the flow still declares the trigger, or the scheduler failed to delete the trigger state")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<Void> deleteTrigger(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String flowId,
@@ -350,6 +370,7 @@ public class TriggerController {
         responseCode = "202", description = "Accepted. Triggers the flow still declares are not deleted, and totalItems is the number of orphan deletes queued.",
         content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) }
     )
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "triggers")
     public MutableHttpResponse<ApiAsyncOperationResponse> deleteTriggersByIds(
         @Parameter(description = "The triggers to delete") @Body List<ApiTriggerId> triggers) {
         final String tenantId = tenantService.resolveTenant();
@@ -365,6 +386,7 @@ public class TriggerController {
         responseCode = "202", description = "Accepted. Triggers the flow still declares are not deleted, and totalItems is the number of orphan deletes queued.",
         content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) }
     )
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> deleteTriggersByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`")
         @QueryFilterFormat(Resource.TRIGGER) List<QueryFilter> filters) {
@@ -380,6 +402,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Disable/enable a trigger")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = ApiTriggerState.class)) })
     @ApiResponse(responseCode = "409", description = "If the trigger state cannot be changed")
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "request")
     public HttpResponse<ApiTriggerState> disableTriggerById(
         @Parameter(description = "The trigger") @Body final ApiDisableTriggerRequest request) throws HttpStatusException {
         TriggerId triggerId = TriggerId.of(tenantService.resolveTenant(), request.namespace(), request.flowId(), request.triggerId());
@@ -391,6 +414,7 @@ public class TriggerController {
     @Post(uri = "/set-disabled/by-triggers")
     @Operation(tags = { "Triggers" }, summary = "Disable/enable given triggers asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.TRIGGER_BODY, action = IdentityPermission.Action.WRITE, body = "request")
     public MutableHttpResponse<ApiAsyncOperationResponse> disabledTriggersByIds(
         @Parameter(description = "The triggers you want to set the disabled state") @Body @Valid SetDisabledRequest request) {
         final String tenantId = tenantService.resolveTenant();
@@ -403,6 +427,7 @@ public class TriggerController {
     @Post(uri = "/set-disabled/by-query")
     @Operation(tags = { "Triggers" }, summary = "Disable/enable triggers by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> disabledTriggersByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.TRIGGER) List<QueryFilter> filters,
@@ -421,6 +446,7 @@ public class TriggerController {
     @Operation(tags = { "Triggers" }, summary = "Export all triggers as a streamed CSV file")
     @ApiResponse(responseCode = "200", content = { @Content(mediaType = MediaType.TEXT_CSV, schema = @Schema(type = "string")) })
     @SuppressWarnings("unchecked")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public MutableHttpResponse<Flux<String>> exportTriggers(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[flowId][EQUALS]=hello-world`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.TRIGGER) List<QueryFilter> filters) {
@@ -441,11 +467,11 @@ public class TriggerController {
     }
 
     /**
-     * The authenticated user's id, or {@code null} when OSS has no real user model. Overridden in EE.
+     * The authenticated account id, or {@code null} when individual identity is unavailable.
      */
     @Nullable
     protected String currentUserId() {
-        return null;
+        return PropagatedContext.getOrEmpty().find(IdentityContext.class).map(IdentityContext::userId).orElse(null);
     }
 
     private ApiTriggerAndState toApiTriggerAndState(TriggerState tc) {

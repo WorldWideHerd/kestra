@@ -8,6 +8,14 @@ export interface IdentityUser {
     owner: boolean;
     disabled: boolean;
     createdAt: string;
+    role?: IdentityRole;
+    namespaces?: string[];
+}
+
+export type IdentityRole = "ADMIN" | "EDITOR" | "VIEWER"
+
+export function identityAdministrator(identity?: IdentityUser): boolean {
+    return identity?.disabled !== true && (identity?.owner === true || identity?.role === "ADMIN")
 }
 
 export function identityEnabled(configuration: unknown): boolean {

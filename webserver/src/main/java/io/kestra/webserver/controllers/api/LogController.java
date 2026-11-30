@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.slf4j.event.Level;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.QueryFilter.Resource;
 import io.kestra.core.models.executions.LogEntry;
@@ -68,6 +69,7 @@ public class LogController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/search")
     @Operation(tags = { "Logs" }, summary = "Search for logs")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public CursorOrOffsetPagedResults<LogEntry> searchLogs(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "An opaque cursor token (from a previous response's nextCursor) for cursor-paginated log stores")
@@ -96,6 +98,7 @@ public class LogController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}")
     @Operation(tags = { "Logs" }, summary = "Get logs for a specific execution, taskrun or task", description = "All logs are returned unless `page` or `size` is set.")
+    @IdentityPermission
     public List<LogEntry> listLogsFromExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The current page, enables pagination when set") @Nullable @QueryValue @Min(1) Integer page,
@@ -126,6 +129,7 @@ public class LogController {
         description = "downloadLogsFromExecution 200 response",
         content = @Content(mediaType = MediaType.TEXT_PLAIN, schema = @Schema(type = "string", format = "binary"))
     )
+    @IdentityPermission
     public HttpResponse<Flux<String>> downloadLogsFromExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "Filters") @Nullable @QueryFilterFormat(Resource.LOG) List<QueryFilter> filters) {
@@ -147,6 +151,7 @@ public class LogController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}/follow", produces = MediaType.TEXT_EVENT_STREAM)
     @Operation(tags = { "Logs" }, summary = "Follow logs for a specific execution")
+    @IdentityPermission
     public Flux<Event<FollowLogEvent>> followLogsFromExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "Filters") @Nullable @QueryFilterFormat(Resource.LOG) List<QueryFilter> filters) {
@@ -188,6 +193,7 @@ public class LogController {
     @ExecuteOn(TaskExecutors.IO)
     @Delete(uri = "/{executionId}")
     @Operation(tags = { "Logs" }, summary = "Delete logs for a specific execution, taskrun or task")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public void deleteLogsFromExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The min log level filter") @Nullable @QueryValue Level minLevel,

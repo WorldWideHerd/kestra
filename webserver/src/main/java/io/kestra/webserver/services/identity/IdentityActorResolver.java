@@ -7,6 +7,7 @@ import io.kestra.webserver.services.DefaultActorResolver;
 
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.http.context.ServerRequestContext;
 import jakarta.inject.Singleton;
 
@@ -22,7 +23,8 @@ public class IdentityActorResolver implements ActorResolver {
 
     @Override
     public Actor resolve() {
-        return ServerRequestContext.currentRequest().map(request -> request.getAttribute(IdentityService.USER_ATTRIBUTE, LocalUser.class)
-            .map(user -> identity.actor(request, user)).orElse(null)).orElse(null);
+        return PropagatedContext.getOrEmpty().find(Actor.class).orElseGet(() ->
+            ServerRequestContext.currentRequest().map(request -> request.getAttribute(IdentityService.USER_ATTRIBUTE, LocalUser.class)
+                .map(user -> identity.actor(request, user)).orElse(null)).orElse(null));
     }
 }

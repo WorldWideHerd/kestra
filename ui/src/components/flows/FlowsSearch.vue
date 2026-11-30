@@ -4,6 +4,7 @@
         <div class="source-search__header">
             <div class="source-search__query-row">
                 <KsIconButton
+                    v-if="canReplace"
                     :aria-expanded="replaceOpen"
                     :aria-pressed="replaceOpen"
                     :aria-label="replaceOpen ? $t('source_search.hide_replace') : $t('source_search.show_replace')"
@@ -359,6 +360,8 @@
     import useRestoreUrl from "../../composables/useRestoreUrl"
     import {useToast} from "../../utils/toast"
     import {useCrossResourceSearchStore} from "../../stores/crossResourceSearch"
+    import {useAuthStore} from "override/stores/auth"
+    import {identityAdministrator} from "../../utils/identity"
     import {computeSelectionSummary, distinctSkipReasons, type ReplaceContext} from "../../utils/sourceSearchDiff"
     import {SEARCH_RESOURCE_TYPES, crossSearchResultKey, searchViewState, type CrossSearchSelection, type SearchResourceType} from "../../utils/crossResourceSearch"
     import * as FlowsAPI from "@kestra-io/kestra-sdk/flows"
@@ -371,6 +374,9 @@
     const router = useRouter()
     const toast = useToast()
     const crossResourceSearchStore = useCrossResourceSearchStore()
+    const authStore = useAuthStore()
+    const canReplace = computed(() => !authStore.identity || identityAdministrator(authStore.identity) ||
+        authStore.identity.role === "EDITOR" && authStore.identity.namespaces?.includes("*"))
     const suggestedQuery = computed(() => crossResourceSearchStore.suggestedQuery)
     const resultsRef = ref<InstanceType<typeof SourceSearchResults> | null>(null)
 

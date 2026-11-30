@@ -37,6 +37,7 @@ import RocketLaunchOutline from "vue-material-design-icons/RocketLaunchOutline.v
 import McpIcon from "../../components/McpIcon.vue"
 import {useAiEnabled} from "../../composables/useAiEnabled"
 import {useAuthStore} from "override/stores/auth"
+import {identityAdministrator} from "../../utils/identity"
 
 export type MenuItem = {
     id?: string; // Generated at the end of menu computation
@@ -64,6 +65,7 @@ export function useLeftMenu() {
     const {t} = useI18n({useScope: "global"})
     const aiEnabled = useAiEnabled()
     const authStore = useAuthStore()
+    const restrictedIdentity = computed(() => authStore.identity !== undefined && !identityAdministrator(authStore.identity))
 
     /**
      * Returns the names of all registered routes whose name starts with the given prefix.
@@ -122,7 +124,7 @@ export function useLeftMenu() {
                         icon: {
                             element: AiMenuIcon,
                         },
-                        hidden: !aiEnabled.value,
+                        hidden: !aiEnabled.value || restrictedIdentity.value,
                     },
                     {
                         id: "flows",
@@ -300,6 +302,7 @@ export function useLeftMenu() {
                     },
                     {
                         id: "secrets",
+                        hidden: restrictedIdentity.value,
                         title: t("secret.names"),
                         routes: routeStartWith("secrets"),
                         href: {
@@ -336,6 +339,7 @@ export function useLeftMenu() {
                     },
                     {
                         id: "mcp-servers",
+                        hidden: restrictedIdentity.value,
                         title: t("mcp.servers"),
                         routes: routeStartWith("admin/mcp-servers"),
                         href: {
@@ -389,6 +393,7 @@ export function useLeftMenu() {
                     },
                     {
                         id: "concurrency-limits",
+                        hidden: restrictedIdentity.value,
                         title: t("concurrency limits"),
                         routes: routeStartWith("admin/concurrency-limits"),
                         href: {
@@ -405,7 +410,7 @@ export function useLeftMenu() {
                         href: {
                             name: authStore.identity ? "identity/users" : "admin/iam",
                         },
-                        hidden: authStore.identity !== undefined && !authStore.identity.owner,
+                        hidden: restrictedIdentity.value,
                         icon: {
                             element: ShieldAccount,
                         },

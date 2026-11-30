@@ -41,4 +41,14 @@ describe("useLeftMenu", () => {
         expect(iam?.href).toBe("/admin/iam")
         expect(iam?.attributes?.locked).toBe(true)
     })
+
+    it.each(["ADMIN", "EDITOR", "VIEWER"] as const)("shows account and instance controls according to the %s role", role => {
+        useAuthStore().identity = {id: "user", email: "user@example.com", name: "User", owner: false, disabled: false,
+            createdAt: "2026-11-30T10:00:00Z", role, namespaces: role === "ADMIN" ? ["*"] : ["company.team"]}
+        const items = useLeftMenu().menu.value.flatMap(section => section.child ?? [])
+        for (const id of ["iam", "secrets", "mcp-servers", "concurrency-limits"]) {
+            expect(items.find(item => item.id === id)?.hidden).toBe(role !== "ADMIN")
+        }
+        expect(items.find(item => item.id === "flows")?.hidden).not.toBe(true)
+    })
 })

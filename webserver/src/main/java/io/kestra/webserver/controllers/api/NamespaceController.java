@@ -6,6 +6,8 @@ import java.util.stream.Stream;
 
 import org.apache.commons.lang3.Strings;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
+import io.kestra.webserver.services.identity.IdentityAuthorizationService;
 import io.kestra.core.contexts.configuration.SystemFlowsConfiguration;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.namespaces.Namespace;
@@ -40,6 +42,15 @@ import jakarta.validation.Valid;
 @Controller("/api/v1/{tenant}/namespaces")
 public class NamespaceController<N extends Namespace> {
     protected static final Pageable AUTOCOMPLETE_PAGEABLE = PageableUtils.from(1, 50, null);
+    private final Optional<IdentityAuthorizationService> authorization;
+
+    public NamespaceController(Optional<IdentityAuthorizationService> authorization) {
+        this.authorization = authorization;
+    }
+
+    private boolean canViewNamespace(String namespace) {
+        return authorization.map(policy -> policy.allows(policy.currentUser().orElse(null), false, namespace)).orElse(true);
+    }
 
     @Inject
     private TenantService tenantService;
@@ -67,11 +78,12 @@ public class NamespaceController<N extends Namespace> {
         // Force included namespaces are always returned, while the others are filtered + trimmed based on the query + pageable.
         Map<Boolean, List<String>> fetchedNamespacesByForceInclude = flowRepository.findDistinctNamespace(tenantService.resolveTenant()).stream()
             .flatMap(n -> NamespaceInterface.asTree(n).stream())
+            .filter(this::canViewNamespace)
             .collect(Collectors.groupingBy(forceIncludeIds::contains));
         List<String> filteredFetchedNamespaces = Optional.ofNullable(fetchedNamespacesByForceInclude.get(false)).orElse(Collections.emptyList()).stream()
             .filter(n -> q == null || Strings.CI.contains(n, q))
             .toList();
-        List<String> systemFlowNamespace = q == null || Strings.CI.contains(systemFlowsConfiguration.namespace(), q)
+        List<String> systemFlowNamespace = canViewNamespace(systemFlowsConfiguration.namespace()) && (q == null || Strings.CI.contains(systemFlowsConfiguration.namespace(), q))
             ? List.of(systemFlowsConfiguration.namespace())
             : Collections.emptyList();
 
@@ -113,6 +125,7 @@ public class NamespaceController<N extends Namespace> {
         tags = { "Namespaces" }, summary = "List namespaces for autocomplete",
         description = "Returns a list of namespaces for use in autocomplete fields, optionally allowing to filter by query and ids. Used especially for binding creation."
     )
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public List<String> autocompleteNamespaces(@NotNull @Body ApiAutocomplete autocomplete) throws HttpStatusException {
         return this.getNamespaces(
             AUTOCOMPLETE_PAGEABLE,
@@ -127,6 +140,7 @@ public class NamespaceController<N extends Namespace> {
     @Get(uri = "{id}")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Namespaces" }, summary = "Get a namespace")
+    @IdentityPermission(namespace = "id")
     public N getNamespace(
         @Parameter(description = "The namespace id") @PathVariable String id) {
         return (N) Namespace.builder().id(id).build();
@@ -136,6 +150,7 @@ public class NamespaceController<N extends Namespace> {
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Namespaces" }, summary = "Search for namespaces")
     @SuppressWarnings("unchecked")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public PagedResults<N> searchNamespaces(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "Return only existing namespace") @QueryValue(value = "existing", defaultValue = "false") Boolean existingOnly,
@@ -145,6 +160,7 @@ public class NamespaceController<N extends Namespace> {
             Stream.of(systemFlowsConfiguration.namespace())
         )
             .flatMap(n -> NamespaceInterface.asTree(n).stream())
+            .filter(this::canViewNamespace)
             .distinct()
             .map(id -> (Namespace) Namespace.builder().id(id).build())
             .toList();

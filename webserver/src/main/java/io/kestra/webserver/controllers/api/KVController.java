@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.exceptions.ResourceExpiredException;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.QueryFilter.Resource;
@@ -88,6 +89,7 @@ public class KVController {
     @ExecuteOn(TaskExecutors.IO)
     @Get("/kv")
     @Operation(tags = { "KV" }, summary = "List all keys")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public PagedResults<KVEntry> listAllKeys(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "Filters. PHP-style nested query is used - example: `filters[namespace][IN]=company.team`") @QueryFilterFormat(Resource.KV_METADATA) List<QueryFilter> filters)
@@ -128,6 +130,7 @@ public class KVController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/namespaces/{namespace}/kv/{key}")
     @Operation(tags = { "KV" }, summary = "Get value for a key")
+    @IdentityPermission
     public KvDetail getKeyValue(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The key") @PathVariable String key) throws IOException, ResourceExpiredException {
@@ -149,6 +152,7 @@ public class KVController {
     @ExecuteOn(TaskExecutors.IO)
     @Put(uri = "/namespaces/{namespace}/kv/{key}", consumes = { MediaType.TEXT_PLAIN })
     @Operation(tags = { "KV" }, summary = "Puts a key-value pair in store")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public void setKeyValue(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The key") @PathVariable String key,
@@ -165,6 +169,7 @@ public class KVController {
     @ExecuteOn(TaskExecutors.IO)
     @Delete(uri = "/namespaces/{namespace}/kv/{key}")
     @Operation(tags = { "KV" }, summary = "Delete a key-value pair")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public boolean deleteKeyValue(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The key") @PathVariable String key) throws IOException {
@@ -174,6 +179,7 @@ public class KVController {
     @ExecuteOn(TaskExecutors.IO)
     @Delete("/namespaces/{namespace}/kv")
     @Operation(tags = { "KV" }, summary = "Bulk-delete multiple key/value pairs from the given namespace.")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<ApiDeleteBulkResponse> deleteKeyValues(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @RequestBody(description = "The keys") @Body ApiDeleteBulkRequest request) {

@@ -11,6 +11,7 @@ import org.reactivestreams.Publisher;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.exceptions.FlowNotFoundException;
 import io.kestra.core.exceptions.FlowProcessingException;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
@@ -141,6 +142,7 @@ public class FlowController {
             )
         }
     )
+    @IdentityPermission
     public FlowGraph generateFlowGraph(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -179,6 +181,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "graph", consumes = { KestraMediaTypes.APPLICATION_X_YAML, MediaType.APPLICATION_YAML })
     @Operation(tags = { "Flows" }, summary = "Generate a graph for a flow source")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public FlowGraph generateFlowGraphFromSource(
         @RequestBody(description = "The flow source code") @Body String flow,
         @Parameter(description = "The subflow tasks to display") @Nullable @QueryValue List<String> subflows)
@@ -202,6 +205,7 @@ public class FlowController {
     @Operation(tags = { "Flows" }, summary = "Get a flow")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = FlowWithSource.class)) })
     //FIXME we return Object instead of Flow as Micronaut, since 4, has an issue with subtypes serialization, see https://github.com/micronaut-projects/micronaut-core/issues/10294.
+    @IdentityPermission
     public Object getFlow(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -219,6 +223,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{namespace}/{id}/revisions")
     @Operation(tags = { "Flows" }, summary = "Get revisions for a flow")
+    @IdentityPermission
     public List<FlowWithSource> listFlowRevisions(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -231,6 +236,7 @@ public class FlowController {
     @Operation(tags = { "Flows" }, summary = "Get a flow task")
     //FIXME we return Object instead of Task as Micronaut, since 4, has an issue with subtypes serialization, see https://github.com/micronaut-projects/micronaut-core/issues/10294.
     @Schema(implementation = Task.class)
+    @IdentityPermission
     public Object getTaskFromFlow(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -252,6 +258,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/search")
     @Operation(tags = { "Flows" }, summary = "Search for flows")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public PagedResults<Flow> searchFlows(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
@@ -268,6 +275,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{namespace}")
     @Operation(tags = { "Flows" }, summary = "Retrieve all flows from a given namespace")
+    @IdentityPermission
     public List<Flow> listFlowsByNamespace(
         @Parameter(description = "Namespace to filter flows") @PathVariable String namespace) throws HttpStatusException {
         return flowRepository.findByNamespace(tenantService.resolveTenant(), namespace);
@@ -276,6 +284,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/source")
     @Operation(tags = { "Flows" }, summary = "Search for flows source code")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public PagedResults<SourceSearchResult> searchFlowsBySourceCode(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "A string filter") @Nullable @QueryValue(value = "q") String query,
@@ -304,6 +313,7 @@ public class FlowController {
         tags = { "Flows" }, summary = "Preview a Source Search replace-all operation",
         description = "Computes the matched lines and their proposed replacement for every matching flow, without persisting anything."
     )
+    @IdentityPermission(value = IdentityPermission.Scope.GLOBAL)
     public SourceSearchReplacePreviewResponse previewReplaceBySourceCode(
         @RequestBody(description = "The search query and replacement") @Body @Valid SourceSearchReplacePreviewRequest request) {
         return sourceSearchService.preview(
@@ -324,6 +334,7 @@ public class FlowController {
         tags = { "Flows" }, summary = "Apply a Source Search replace-all operation",
         description = "Replaces every match in the given flows and persists the new revisions. Flows the caller is not allowed to edit are skipped."
     )
+    @IdentityPermission(value = IdentityPermission.Scope.GLOBAL, action = IdentityPermission.Action.WRITE)
     public SourceSearchReplaceApplyResponse applyReplaceBySourceCode(
         @RequestBody(description = "The search query, replacement and target flows") @Body @Valid SourceSearchReplaceApplyRequest request) throws QueueException {
         return sourceSearchService.apply(
@@ -344,6 +355,7 @@ public class FlowController {
         tags = { "Flows" }, summary = "Apply a Source Search replace on a single match line",
         description = "Replaces the matches on one line of one flow and persists the new revision. Returns the flow as skipped if it is not editable or fails validation."
     )
+    @IdentityPermission(value = IdentityPermission.Scope.GLOBAL, action = IdentityPermission.Action.WRITE)
     public SourceSearchReplaceApplyResponse replaceLineBySourceCode(
         @RequestBody(description = "The search query, replacement and target match line") @Body @Valid SourceSearchReplaceLineRequest request) throws QueueException {
         return sourceSearchService.applyLine(
@@ -363,6 +375,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(consumes = { KestraMediaTypes.APPLICATION_X_YAML, MediaType.APPLICATION_YAML })
     @Operation(tags = { "Flows" }, summary = "Create a flow from yaml source")
+    @IdentityPermission(value = IdentityPermission.Scope.FLOW_SOURCE, action = IdentityPermission.Action.WRITE)
     public HttpResponse<FlowWithSource> createFlow(
         @RequestBody(description = "The flow source code") @Body String flow,
         @Parameter(description = "Save the flow as a draft. Drafts are not picked up by webhooks, schedules or subflows and are not validated for constraint violations.")
@@ -429,6 +442,7 @@ public class FlowController {
         description = "All flow will be created / updated for this namespace.\n" +
             "Flow that already created but not in `flows` will be deleted if the query delete is `true`"
     )
+    @IdentityPermission(value = IdentityPermission.Scope.GLOBAL, action = IdentityPermission.Action.WRITE)
     public List<FlowInterface> updateFlowsInNamespace(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @RequestBody(description = "A list of flows source code") @Body @Nullable String flows,
@@ -446,6 +460,7 @@ public class FlowController {
         description = "All flows will be created / updated for this namespace.\n" +
             "Existing flows missing from `flows` will be deleted if the query delete is `true`"
     )
+    @IdentityPermission(value = IdentityPermission.Scope.GLOBAL, action = IdentityPermission.Action.WRITE)
     public List<FlowInterface> updateFlowsInNamespace(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @RequestBody(description = "A list of flow files") @Part("flows") Publisher<CompletedFileUpload> flowsPublisher,
@@ -565,6 +580,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Flows" }, summary = "Update a flow") // force deprecated = false otherwise it is marked as deprecated, dont know why
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = FlowWithSource.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.FLOW_SOURCE, action = IdentityPermission.Action.WRITE)
     public HttpResponse<FlowWithSource> updateFlow(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -621,6 +637,7 @@ public class FlowController {
         description = "All flow will be created / updated for this namespace.\n" +
             "Flow that already created but not in `flows` will be deleted if the query delete is `true`"
     )
+    @IdentityPermission(value = IdentityPermission.Scope.GLOBAL, action = IdentityPermission.Action.WRITE)
     public List<FlowInterface> bulkUpdateFlows(
         @RequestBody(description = "A list of flows source code split with \"---\"") @Body @Nullable String flows,
         @Parameter(description = "If missing flow should be deleted") @QueryValue(defaultValue = "true") Boolean delete,
@@ -634,6 +651,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Flows" }, summary = "Delete a flow")
     @ApiResponse(responseCode = "204", description = "On success")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<Void> deleteFlow(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id) throws QueueException {
@@ -649,6 +667,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Delete(uri = "{namespace}/{id}/revisions")
     @Operation(tags = { "Flows" }, summary = "Delete revisions for a flow")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<Void> deleteRevisions(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -665,6 +684,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "distinct-namespaces")
     @Operation(tags = { "Flows" }, summary = "List all distinct namespaces")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public List<String> listDistinctNamespaces(
         @Parameter(description = "A string filter") @Nullable @QueryValue(value = "q") String query) {
         return flowRepository.findDistinctNamespace(tenantService.resolveTenant(), query);
@@ -715,6 +735,7 @@ public class FlowController {
             )
         }
     )
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public List<ValidateConstraintViolation> validateFlows(
         @Parameter(hidden = true) @Body @Nullable String body,
         @Parameter(hidden = true) @Part("flows") @Nullable Publisher<CompletedFileUpload> flowsPublisher,
@@ -753,6 +774,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "/validate/task", consumes = MediaType.APPLICATION_JSON)
     @Operation(tags = { "Flows" }, summary = "Validate task")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public ValidateConstraintViolation validateTask(
         @RequestBody(description = "The task") @Schema(implementation = Object.class) @Body String task) {
         ValidateConstraintViolation.ValidateConstraintViolationBuilder<?, ?> validateConstraintViolationBuilder = ValidateConstraintViolation.builder();
@@ -777,6 +799,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "/validate/trigger", consumes = MediaType.APPLICATION_JSON)
     @Operation(tags = { "Flows" }, summary = "Validate trigger")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public ValidateConstraintViolation validateTrigger(
         @RequestBody(description = "The trigger") @Schema(implementation = Object.class) @Body String trigger) {
         ValidateConstraintViolation.ValidateConstraintViolationBuilder<?, ?> validateConstraintViolationBuilder = ValidateConstraintViolation.builder();
@@ -799,6 +822,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "/validate/task", consumes = { KestraMediaTypes.APPLICATION_X_YAML, MediaType.APPLICATION_YAML })
     @Operation(tags = { "Flows" }, summary = "Validate a task")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public ValidateConstraintViolation validateTask(
         @RequestBody(description = "A task definition that can be from tasks or triggers") @Schema(implementation = Object.class) @Body String task,
         @Parameter(description = "The flow section the definition belongs to (triggers, or any task-holding section: tasks, errors, finally, afterExecution)") @QueryValue String section) {
@@ -831,6 +855,7 @@ public class FlowController {
         tags = { "Flows" },
         summary = "Export flows as a ZIP archive of yaml sources."
     )
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public HttpResponse<byte[]> exportFlowsByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.FLOW) List<QueryFilter> filters) throws IOException {
@@ -849,6 +874,7 @@ public class FlowController {
         tags = { "Flows" },
         summary = "Export flows as a ZIP archive of yaml sources."
     )
+    @IdentityPermission(value = IdentityPermission.Scope.FLOW_IDS)
     public HttpResponse<byte[]> exportFlowsByIds(
         @RequestBody(description = "A list of tuple flow ID and namespace as flow identifiers") @Body List<IdWithNamespace> ids) throws IOException {
         var flows = ids.stream()
@@ -865,6 +891,7 @@ public class FlowController {
         summary = "Delete flows returned by the query parameters."
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public HttpResponse<BulkResponse> deleteFlowsByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.FLOW) List<QueryFilter> filters) throws QueueException {
@@ -885,6 +912,7 @@ public class FlowController {
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.FLOW_IDS, action = IdentityPermission.Action.WRITE)
     public HttpResponse<BulkResponse> deleteFlowsByIds(
         @RequestBody(description = "A list of tuple flow ID and namespace as flow identifiers") @Body List<IdWithNamespace> ids) throws QueueException {
             List<FlowWithSource> flows = new ArrayList<>();
@@ -914,6 +942,7 @@ public class FlowController {
         summary = "Disable flows returned by the query parameters."
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public HttpResponse<BulkResponse> disableFlowsByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.FLOW) List<QueryFilter> filters) throws Exception {
@@ -927,6 +956,7 @@ public class FlowController {
         summary = "Disable flows by their IDs."
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.FLOW_IDS, action = IdentityPermission.Action.WRITE)
     public HttpResponse<BulkResponse> disableFlowsByIds(
         @RequestBody(description = "A list of tuple flow ID and namespace as flow identifiers") @Body List<IdWithNamespace> ids) throws Exception {
 
@@ -940,6 +970,7 @@ public class FlowController {
         summary = "Enable flows returned by the query parameters."
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public HttpResponse<BulkResponse> enableFlowsByQuery(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.FLOW) List<QueryFilter> filters) throws Exception {
@@ -953,6 +984,7 @@ public class FlowController {
         summary = "Enable flows by their IDs."
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.FLOW_IDS, action = IdentityPermission.Action.WRITE)
     public HttpResponse<BulkResponse> enableFlowsByIds(
         @RequestBody(description = "A list of tuple flow ID and namespace as flow identifiers") @Body List<IdWithNamespace> ids) throws Exception {
 
@@ -972,6 +1004,7 @@ public class FlowController {
     )
     @ApiResponse(responseCode = "200", description = "On success")
     @ApiResponse(responseCode = "403", description = "At least one flow targets a namespace the user is not allowed to import into")
+    @IdentityPermission(value = IdentityPermission.Scope.GLOBAL, action = IdentityPermission.Action.WRITE)
     public HttpResponse<List<String>> importFlows(
         @Parameter(description = "The file to import, can be a ZIP archive or a multi-objects YAML file")
         @Part CompletedFileUpload fileUpload,
@@ -1008,6 +1041,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Flows" }, summary = "Export all flows as a streamed CSV file")
     @SuppressWarnings("unchecked")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public MutableHttpResponse<Flux<String>> exportFlows(
         @Parameter(description = "Filters. PHP-style nested query is used - examples: `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`", in = ParameterIn.QUERY)
         @QueryFilterFormat(Resource.FLOW) List<QueryFilter> filters) {
@@ -1103,6 +1137,7 @@ public class FlowController {
     @ExecuteOn(TaskExecutors.IO)
     @Get("/deprecated")
     @Operation(tags = { "Flows" }, summary = "List flows containing deprecated tasks")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public List<FlowWithDeprecatedTasks> listDeprecated(
         @Parameter(description = "A namespace filter prefix") @Nullable @QueryValue String namespace) {
         List<Flow> flows = namespace != null

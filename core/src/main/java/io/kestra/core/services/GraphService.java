@@ -11,6 +11,9 @@ import io.kestra.core.models.hierarchies.*;
 import io.kestra.core.models.tasks.ExecutableTask;
 import io.kestra.core.models.tasks.Task;
 import io.kestra.core.repositories.FlowRepositoryInterface;
+import io.kestra.core.repositories.NamespaceAccessControl;
+import io.kestra.core.models.AccessScope;
+import io.kestra.core.models.QueryFilter;
 import io.kestra.core.repositories.TriggerRepositoryInterface;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
@@ -20,6 +23,7 @@ import io.kestra.core.utils.ListUtils;
 import io.kestra.core.utils.PebbleUtil;
 
 import io.micronaut.data.model.Pageable;
+import io.micronaut.context.BeanProvider;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import lombok.SneakyThrows;
@@ -30,6 +34,11 @@ import static io.kestra.core.utils.Rethrow.throwFunction;
 @Singleton
 @Slf4j
 public class GraphService {
+    private final BeanProvider<NamespaceAccessControl> accessControl;
+
+    public GraphService(BeanProvider<NamespaceAccessControl> accessControl) {
+        this.accessControl = accessControl;
+    }
     @Inject
     private FlowRepositoryInterface flowRepository;
     @Inject
@@ -189,6 +198,13 @@ public class GraphService {
         Map<String, FlowWithSource> flowByUid,
         Execution execution
     ) {
+        if (execution != null) {
+            AccessScope scope = accessControl.get().namespaceScope(QueryFilter.Resource.EXECUTION);
+            if (AccessScope.Kind.DENY_ALL == scope.kind() || AccessScope.Kind.NAMESPACES == scope.kind() &&
+                scope.namespaces().stream().noneMatch(namespace -> subflowId.namespace().equals(namespace) || subflowId.namespace().startsWith(namespace + "."))) {
+                return Optional.empty();
+            }
+        }
         String key = subflowId.flowUid();
         if (flowByUid.containsKey(key)) {
             return Optional.ofNullable(flowByUid.get(key));

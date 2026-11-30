@@ -370,6 +370,7 @@ class IdentityControllerTest {
 class IdentityEventTestController {
     @Get("/actor")
     @ExecuteOn(TaskExecutors.IO)
+    @io.kestra.webserver.services.identity.IdentityPermission(io.kestra.webserver.services.identity.IdentityPermission.Scope.QUERY)
     Actor actor() {
         return CrudEvent.create("test").getActor();
     }

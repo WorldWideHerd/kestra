@@ -17,12 +17,14 @@ import java.util.zip.ZipOutputStream;
 
 import org.apache.commons.lang3.tuple.Pair;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.exceptions.FlowProcessingException;
 import io.kestra.core.models.namespaces.files.NamespaceFileMetadata;
 import io.kestra.core.namespace.NamespaceFileService;
 import io.kestra.core.repositories.ArrayListTotal;
 import io.kestra.core.security.ProtectedZipInputStream;
 import io.kestra.core.security.SecurityConfiguration;
+import io.kestra.core.serializers.YamlParser;
 import io.kestra.core.services.FlowService;
 import io.kestra.core.storages.*;
 import io.kestra.core.tenant.TenantService;
@@ -72,6 +74,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{namespace}/files/search")
     @Operation(tags = { "Files" }, summary = "Find files which path contain the given string in their URI")
+    @IdentityPermission
     public List<String> searchNamespaceFiles(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The string the file path should contain") @QueryValue String q) throws IOException {
@@ -81,6 +84,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{namespace}/files", produces = MediaType.APPLICATION_OCTET_STREAM)
     @Operation(tags = { "Files" }, summary = "Get namespace file content")
+    @IdentityPermission
     public HttpResponse<StreamedFile> getFileContent(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri") @QueryValue String path,
@@ -100,6 +104,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{namespace}/files/stats")
     @Operation(tags = { "Files" }, summary = "Get namespace file stats such as size, creation & modification dates and type")
+    @IdentityPermission
     public FileAttributes getFileMetadatas(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri") @Nullable @QueryValue String path) throws IOException, URISyntaxException {
@@ -125,6 +130,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{namespace}/files/revisions")
     @Operation(tags = { "Files" }, summary = "Get namespace file revisions")
+    @IdentityPermission
     public List<NamespaceFileRevision> getFileRevisions(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri") @Nullable @QueryValue String path) throws IOException, URISyntaxException {
@@ -158,6 +164,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{namespace}/files/directory")
     @Operation(tags = { "Files" }, summary = "List directory content")
+    @IdentityPermission
     public List<FileAttributes> listNamespaceDirectoryFiles(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri") @Nullable @QueryValue String path) throws IOException, URISyntaxException {
@@ -184,6 +191,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "{namespace}/files/directory")
     @Operation(tags = { "Files" }, summary = "Create a directory")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public void createNamespaceDirectory(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri") @Nullable @QueryValue String path) throws IOException, URISyntaxException {
@@ -200,6 +208,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "{namespace}/files", consumes = MediaType.MULTIPART_FORM_DATA)
     @Operation(tags = { "Files" }, summary = "Create a file")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public void createNamespaceFile(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri") @QueryValue String path,
@@ -247,6 +256,9 @@ public class NamespaceFileController {
 
             String flowSource = new String(inputStream.readAllBytes());
             flowSource = flowSource.replaceFirst("(?m)^namespace: .*$", "namespace: " + Matcher.quoteReplacement(namespace));
+            if (!namespace.equals(YamlParser.parse(flowSource, java.util.Map.class, false).get("namespace"))) {
+                throw new HttpStatusException(HttpStatus.BAD_REQUEST, "The imported flow must belong to the requested namespace.");
+            }
             this.importFlow(tenantId, flowSource);
             return Collections.emptyList();
         }
@@ -273,6 +285,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{namespace}/files/export", produces = MediaType.APPLICATION_OCTET_STREAM)
     @Operation(tags = { "Files" }, summary = "Export namespace files as a ZIP")
+    @IdentityPermission
     public HttpResponse<StreamedFile> exportNamespaceFiles(
         @Parameter(description = "The namespace id") @PathVariable String namespace) throws IOException {
         try (
@@ -308,6 +321,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Put(uri = "{namespace}/files")
     @Operation(tags = { "Files" }, summary = "Move a file or directory")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public void moveFileDirectory(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri to move from", schema = @Schema(type = "string", format = "uri")) @QueryValue String from,
@@ -334,6 +348,7 @@ public class NamespaceFileController {
     @ExecuteOn(TaskExecutors.IO)
     @Delete(uri = "{namespace}/files")
     @Operation(tags = { "Files" }, summary = "Delete a file or directory")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public void deleteFileDirectory(
         @Parameter(description = "The namespace id") @PathVariable String namespace,
         @Parameter(description = "The internal storage uri of the file / directory to delete") @QueryValue String path) throws IOException, URISyntaxException {

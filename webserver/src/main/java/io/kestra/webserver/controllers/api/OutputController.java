@@ -2,6 +2,7 @@ package io.kestra.webserver.controllers.api;
 
 import java.util.*;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.exceptions.InternalException;
 import io.kestra.core.exceptions.NotFoundException;
 import io.kestra.core.models.executions.TaskRun;
@@ -47,6 +48,7 @@ public class OutputController {
         responseCode = "200", description = "The execution outputs as a map of output names to their values",
         content = { @Content(schema = @Schema(type = "object", additionalProperties = Schema.AdditionalPropertiesValue.TRUE)) }
     )
+    @IdentityPermission
     public Map<String, Object> getExecutionOutputs(@Parameter(description = "The execution id") @PathVariable String executionId) throws InternalException {
         var execution = executionRepository.findById(tenantService.resolveTenant(), executionId).orElseThrow(NotFoundException::new);
         return Optional.ofNullable(executionOutputService.getOutputs(execution)).orElse(Collections.emptyMap());
@@ -59,6 +61,7 @@ public class OutputController {
         responseCode = "200", description = "The task run outputs as a map of output names to their values",
         content = { @Content(schema = @Schema(type = "object", additionalProperties = Schema.AdditionalPropertiesValue.TRUE)) }
     )
+    @IdentityPermission
     public Map<String, Object> getTaskRunOutputs(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The task run id") @PathVariable String taskRunId) throws InternalException {
@@ -70,6 +73,7 @@ public class OutputController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "tasks/{executionId}")
     @Operation(tags = { "Outputs" }, summary = "List the task runs of an execution having outputs")
+    @IdentityPermission
     public List<TaskOutputInformation> getTaskOutputsInformation(@Parameter(description = "The execution id") @PathVariable String executionId) {
         var execution = executionRepository.findById(tenantService.resolveTenant(), executionId).orElseThrow(NotFoundException::new);
         return taskOutputRepository.findByExecution(execution).stream()

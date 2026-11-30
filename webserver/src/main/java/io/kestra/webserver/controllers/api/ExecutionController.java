@@ -31,6 +31,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.SequenceWriter;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
+import io.kestra.webserver.services.identity.IdentityContext;
 import io.kestra.core.async.AsyncOperationProcessedEvent;
 import io.kestra.core.async.AsyncOperationsConfiguration;
 import io.kestra.core.debug.Breakpoint;
@@ -339,6 +341,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/search")
     @Operation(tags = { "Executions" }, summary = "Search for executions")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public PagedResults<ApiLightExecution> searchExecutions(
         @Valid @RequestBean Pagination paging,
         @Parameter(
@@ -364,6 +367,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/distinct-field-values")
     @Operation(tags = { "Executions" }, summary = "List distinct values for one of the executions filter fields, optionally narrowed by additional query filters")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public List<String> findDistinctFieldValues(
         @Parameter(description = "The field whose distinct values to return. Must be a field supported by the EXECUTION resource.") @QueryValue QueryFilter.Field field,
         @Parameter(
@@ -390,6 +394,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}/graph")
     @Operation(tags = { "Executions" }, summary = "Generate a graph for an execution")
+    @IdentityPermission
     public FlowGraph getExecutionFlowGraph(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The subflow tasks to display") @Nullable @QueryValue List<String> subflows) throws Exception {
@@ -499,6 +504,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}")
     @Operation(tags = { "Executions" }, summary = "Get an execution")
+    @IdentityPermission
     public ApiExecution getExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId) {
         return executionRepository
@@ -511,6 +517,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Executions" }, summary = "Delete an execution")
     @ApiResponse(responseCode = "204", description = "On success")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<Void> deleteExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "Whether to delete execution logs", required = false) @QueryValue(defaultValue = "true") Boolean deleteLogs,
@@ -531,6 +538,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
     @ApiResponse(responseCode = "202", description = "Accepted, when async is true", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public HttpResponse<?> deleteExecutionsByIds(
         @RequestBody(description = "The execution id") @Body List<String> executionsId,
         @Parameter(description = "Whether to delete non-terminated executions") @Nullable @QueryValue(defaultValue = "false") Boolean includeNonTerminated,
@@ -548,6 +556,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = BulkResponse.class)) })
     @ApiResponse(responseCode = "202", description = "Accepted, when async is true", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public HttpResponse<?> deleteExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -1007,6 +1016,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Validate the creation of a new execution for a flow")
     @ApiResponse(responseCode = "409", description = "if the flow is disabled")
     @SingleResult
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Publisher<ApiValidateExecutionInputsResponse> validateNewExecutionInputs(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -1049,6 +1059,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "409", description = "if the flow is disabled")
     @ApiResponse(responseCode = "200", description = "On execution created", content = { @Content(schema = @Schema(implementation = ExecutionResponse.class)) })
     @SingleResult
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Publisher<ExecutionResponse> createExecution(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String id,
@@ -1273,6 +1284,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}/file", produces = { MediaType.APPLICATION_OCTET_STREAM, "application/x-ndjson" })
     @Operation(tags = { "Executions" }, summary = "Download file for an execution")
+    @IdentityPermission
     public HttpResponse<StreamedFile> downloadFileFromExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The internal storage uri") @QueryValue URI path,
@@ -1359,6 +1371,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}/file/metas")
     @Operation(tags = { "Executions" }, summary = "Get file meta information for an execution")
+    @IdentityPermission
     public HttpResponse<FileMetas> getFileMetadatasFromExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The internal storage uri") @QueryValue URI path) throws IOException {
@@ -1403,6 +1416,7 @@ public class ExecutionController {
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the execution cannot be restarted")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> restartExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(
@@ -1430,6 +1444,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Restart a list of executions asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> restartExecutionsByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId,
         @Parameter(
@@ -1445,6 +1460,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Restart executions filter by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> restartExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -1496,6 +1512,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Create a new execution from an old one and start it from a specified task run id")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the execution cannot be replayed")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<Execution> replayExecution(
         @Parameter(description = "the original execution id to clone") @PathVariable String executionId,
         @Parameter(description = "The taskrun id") @Nullable @QueryValue String taskRunId,
@@ -1522,6 +1539,7 @@ public class ExecutionController {
     )
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the execution cannot be replayed")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> replayExecutionWithinputs(
         @Parameter(description = "the original execution id to clone") @PathVariable String executionId,
         @Parameter(description = "The taskrun id") @Nullable @QueryValue String taskRunId,
@@ -1558,6 +1576,7 @@ public class ExecutionController {
     )
     @ApiResponse(responseCode = "200", description = "On success")
     @ApiResponse(responseCode = "409", description = "if the execution cannot be replayed")
+    @IdentityPermission
     public HttpResponse<Void> validateReplayExecution(
         @Parameter(description = "the original execution id to clone") @PathVariable String executionId,
         @Parameter(description = "The taskrun id") @Nullable @QueryValue String taskRunId,
@@ -1645,6 +1664,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Change state for a taskrun in an execution")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the task run state cannot be changed")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> updateTaskRunState(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @RequestBody(description = "the taskRun id and state to apply") @Valid @Body StateRequest stateRequest) throws Exception {
@@ -1672,6 +1692,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Change the state of an execution")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the execution state cannot be changed")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> updateExecutionStatus(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The new state of the execution") @NotNull @QueryValue State.Type status) throws QueueException {
@@ -1698,6 +1719,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Change executions state by id asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> updateExecutionsStatusByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId,
         @Parameter(description = "The new state of the executions") @NotNull @QueryValue State.Type newStatus) throws QueueException {
@@ -1710,6 +1732,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Change executions state by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> updateExecutionsStatusByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -1757,6 +1780,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "200", description = "On success")
     @ApiResponse(responseCode = "409", description = "if the task run cannot be interrupted")
     @ApiResponse(responseCode = "404", description = "if the execution or the task run is not found")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public HttpResponse<Void> interruptTaskRun(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @RequestBody(description = "the taskRun id and the state to apply to it") @Valid @Body StateRequest stateRequest) throws QueueException {
@@ -1820,6 +1844,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the execution is already finished and has no running task or sub-execution left to kill")
     @ApiResponse(responseCode = "404", description = "if the executions is not found")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<?>> killExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "Specifies whether killing the execution also kill all subflow executions.") @QueryValue(defaultValue = "true") Boolean isOnKillCascade) {
@@ -1871,6 +1896,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "204", description = "On success")
     @ApiResponse(responseCode = "409", description = "if the executions is not paused")
     @SingleResult
+    @IdentityPermission
     public Publisher<ApiValidateExecutionInputsResponse> validateResumeExecutionInputs(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @RequestBody(description = "The inputs") @Nullable @Body MultipartBody inputs) {
@@ -1897,6 +1923,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the executions is not paused")
     @SingleResult
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Publisher<HttpResponse<?>> resumeExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @RequestBody(description = "The inputs") @Nullable @Body MultipartBody inputs) throws InternalException {
@@ -1942,6 +1969,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "404", description = "if the task run does not exist in the execution")
     @ApiResponse(responseCode = "409", description = "if the task run is not paused, it was already decided or cancelled")
     @ApiResponse(responseCode = "422", description = "if the task run is not an Approval")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<?>> cancelApproval(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The Approval task run id") @QueryValue String taskRunId) throws Exception {
@@ -1985,6 +2013,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Tell whether the current user may review or cancel an Approval task run")
     @ApiResponse(responseCode = "200", description = "On success")
     @ApiResponse(responseCode = "404", description = "if the execution does not exist")
+    @IdentityPermission
     public ApiReviewAllowed isReviewAllowed(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The Approval task run id") @QueryValue String taskRunId) {
@@ -2001,6 +2030,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "409", description = "if the task run is not paused, it was already decided or cancelled")
     @ApiResponse(responseCode = "422", description = "if the task run is not an Approval or the decision is refused")
     @SingleResult
+    @IdentityPermission
     public Publisher<ApiValidateExecutionInputsResponse> validateReviewExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The Approval task run id") @QueryValue String taskRunId,
@@ -2032,6 +2062,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "409", description = "if the task run is not paused, it was already decided or cancelled")
     @ApiResponse(responseCode = "422", description = "if the task run is not an Approval or the decision is refused")
     @SingleResult
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Publisher<HttpResponse<?>> reviewExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The Approval task run id") @QueryValue String taskRunId,
@@ -2116,6 +2147,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Resume an execution from a breakpoint (in the 'BREAKPOINT' state).")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "If the executions is not in the 'BREAKPOINT' state or has no breakpoint")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> resumeExecutionFromBreakpoint(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "\"Set a list of breakpoints at specific tasks 'id.value', separated by a coma.") @QueryValue Optional<String> breakpoints) throws Exception {
@@ -2140,6 +2172,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Resume a list of paused or breakpoint-suspended executions asynchronously", description = "Executions in the BREAKPOINT state are resumed from their breakpoints; executions in the PAUSED state are resumed normally. Any remaining breakpoints are cleared, so a bulk-resumed BREAKPOINT execution runs to the end")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> resumeExecutionsByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId) throws Exception {
         List<Execution> executions = getExecutionsByIds(executionsId, "be resumed");
@@ -2151,6 +2184,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Resume paused or breakpoint-suspended executions filtered by query parameters asynchronously", description = "Executions in the BREAKPOINT state are resumed from their breakpoints; executions in the PAUSED state are resumed normally. Any remaining breakpoints are cleared, so a bulk-resumed BREAKPOINT execution runs to the end")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> resumeExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -2206,6 +2240,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Pause a running execution.")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the executions is not running")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> pauseExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId) throws Exception {
         Execution execution = executionRepository.findById(tenantService.resolveTenant(), executionId).orElseThrow(NotFoundException::new);
@@ -2226,6 +2261,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Pause a list of running executions asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> pauseExecutionsByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId) throws Exception {
         List<Execution> executions = getExecutionsByIds(executionsId, "be paused");
@@ -2237,6 +2273,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Pause executions filter by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> pauseExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -2270,6 +2307,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Kill a list of executions asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> killExecutionsByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId) throws QueueException {
         List<Execution> executions = getExecutionsByIds(executionsId, "be killed");
@@ -2281,6 +2319,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Kill executions filter by query parameters")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> killExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -2339,6 +2378,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Create new executions from old ones filter by query parameters asynchronously. Keep the flow revision")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> replayExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -2354,6 +2394,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Create new executions from old ones asynchronously. Keep the flow revision")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> replayExecutionsByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId,
         @Parameter(description = "If latest revision should be used") @Nullable @QueryValue(defaultValue = "false") Boolean latestRevision) throws Exception {
@@ -2424,6 +2465,7 @@ public class ExecutionController {
             }
         )
     )
+    @IdentityPermission
     public Flux<Event<Execution>> followExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId) {
         String subscriberId = UUID.randomUUID().toString();
@@ -2503,6 +2545,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}/file/preview")
     @Operation(tags = { "Executions" }, summary = "Get file preview for an execution")
+    @IdentityPermission
     public HttpResponse<?> previewFileFromExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The internal storage uri") @QueryValue URI path,
@@ -2562,6 +2605,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "404", description = "If the execution cannot be found")
     @ApiResponse(responseCode = "400", description = "If the execution is not terminated")
     @ApiResponse(responseCode = "409", description = "If labels cannot be applied")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<?>> setLabelsOnTerminatedExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @RequestBody(description = "The labels to add to the execution") @Body @NotNull List<@Valid Label> labels) throws QueueException {
@@ -2628,6 +2672,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Set label on executions filter by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> setLabelsOnTerminatedExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -2666,6 +2711,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Unqueue an execution")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the execution cannot be unqueued")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> unqueueExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The new state of the execution") @Nullable @QueryValue State.Type state) throws Exception {
@@ -2688,6 +2734,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Unqueue a list of executions asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> unqueueExecutionsByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId,
         @Parameter(description = "The new state of the unqueued executions") @Nullable @QueryValue State.Type state) throws Exception {
@@ -2700,6 +2747,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Unqueue executions filter by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> unqueueExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -2735,6 +2783,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Force run an execution")
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "409", description = "if the execution cannot be force-run")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> forceRunExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId) {
         Execution execution = executionRepository.findById(tenantService.resolveTenant(), executionId).orElseThrow(NotFoundException::new);
@@ -2760,6 +2809,7 @@ public class ExecutionController {
     @ApiResponse(responseCode = "200", description = "On success", content = { @Content(schema = @Schema(implementation = Execution.class)) })
     @ApiResponse(responseCode = "422", description = "if the scheduleDate is not in the future")
     @ApiResponse(responseCode = "409", description = "if the execution is not scheduled, has already started, or its scheduled start is being processed")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public Mono<HttpResponse<Execution>> rescheduleExecution(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Parameter(description = "The new scheduled start date") @NotNull @QueryValue ZonedDateTime scheduleDate) {
@@ -2786,6 +2836,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Force run a list of executions asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.EXECUTION_IDS, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> forceRunByIds(
         @RequestBody(description = "The list of executions id") @Body List<String> executionsId) throws Exception {
         List<Execution> executions = getExecutionsByIds(executionsId, "be force-run");
@@ -2797,6 +2848,7 @@ public class ExecutionController {
     @Operation(tags = { "Executions" }, summary = "Force run executions filter by query parameters asynchronously")
     @ApiResponse(responseCode = "202", description = "Accepted", content = { @Content(schema = @Schema(implementation = ApiAsyncOperationResponse.class)) })
     @ApiResponse(responseCode = "400", description = "Validation errors", content = { @Content(schema = @Schema(implementation = ProblemDetail.class)) })
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY, action = IdentityPermission.Action.WRITE)
     public MutableHttpResponse<ApiAsyncOperationResponse> forceRunExecutionsByQuery(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -2924,6 +2976,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/{executionId}/flow")
     @Operation(tags = { "Executions" }, summary = "Get flow information's for an execution")
+    @IdentityPermission
     public FlowForExecution getFlowFromExecutionById(
         @Parameter(description = "The execution that you want flow information") String executionId) {
         Execution execution = executionRepository.findById(tenantService.resolveTenant(), executionId)
@@ -2936,6 +2989,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/flows/{namespace}/{flowId}")
     @Operation(tags = { "Executions" }, summary = "Get flow information's for an execution")
+    @IdentityPermission
     public FlowForExecution getFlowFromExecution(
         @Parameter(description = "The namespace of the flow") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String flowId,
@@ -2948,6 +3002,7 @@ public class ExecutionController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "/namespaces")
     @Operation(tags = { "Executions" }, summary = "Get all namespaces that have executable flows")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public List<String> listExecutableDistinctNamespaces() {
         return flowRepository.findDistinctNamespaceExecutable(tenantService.resolveTenant());
     }
@@ -2958,6 +3013,7 @@ public class ExecutionController {
         tags = { "Executions" },
         summary = "Get all flow ids for a namespace. Data returned are FlowForExecution containing minimal information about a Flow for when you are allowed to executing but not reading."
     )
+    @IdentityPermission
     public List<FlowForExecution> listFlowExecutionsByNamespace(
         @Parameter(description = "The namespace") @PathVariable String namespace) {
         return flowRepository.findByNamespaceExecutable(tenantService.resolveTenant(), namespace);
@@ -2969,6 +3025,7 @@ public class ExecutionController {
         tags = { "Executions" },
         summary = "Get the average duration of the recent executions of a flow, used to estimate the progress of a running execution."
     )
+    @IdentityPermission
     public ExecutionAverageDuration getExecutionAverageDuration(
         @Parameter(description = "The flow namespace") @PathVariable String namespace,
         @Parameter(description = "The flow id") @PathVariable String flowId) {
@@ -3166,6 +3223,7 @@ public class ExecutionController {
     @Get(uri = "/export/by-query/csv", produces = MediaType.TEXT_CSV)
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Executions" }, summary = "Export all executions as a streamed CSV file")
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     public MutableHttpResponse<Flux<String>> exportExecutions(
         @Parameter(
             description = "Filters. PHP-style nested query is used - examples: `filters[timeRange][EQUALS]=PT168H`, `filters[scope][EQUALS]=USER`, `filters[state][IN]=FAILED,CANCELLED`, `filters[labels][NOT_EQUALS][foo]=bar`, `filters[namespace][CONTAINS]=test`",
@@ -3376,11 +3434,11 @@ public class ExecutionController {
     }
 
     /**
-     * The authenticated user's id, or {@code null} when OSS has no real user model. Overridden in EE.
+     * The authenticated account id, or {@code null} when individual identity is unavailable.
      */
     @Nullable
     protected String currentUserId() {
-        return null;
+        return PropagatedContext.getOrEmpty().find(IdentityContext.class).map(IdentityContext::userId).orElse(null);
     }
 
     @FunctionalInterface

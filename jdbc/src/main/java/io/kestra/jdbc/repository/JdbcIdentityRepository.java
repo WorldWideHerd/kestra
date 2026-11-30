@@ -1,7 +1,9 @@
 package io.kestra.jdbc.repository;
 
 import java.time.Instant;
+import java.io.IOException;
 import java.util.Optional;
+import java.util.List;
 
 import org.jooq.Field;
 import org.jooq.Record;
@@ -12,6 +14,8 @@ import org.jooq.impl.DSL;
 import io.kestra.core.identity.IdentityRepository;
 import io.kestra.core.identity.LocalSession;
 import io.kestra.core.identity.LocalUser;
+import io.kestra.core.identity.LocalRole;
+import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.core.repositories.ArrayListTotal;
 import io.kestra.core.repositories.RepositoryBean;
 import io.kestra.jdbc.JooqDSLContextWrapper;
@@ -34,6 +38,8 @@ public class JdbcIdentityRepository implements IdentityRepository {
     private static final Field<Boolean> OWNER = DSL.field(DSL.name("is_owner"), Boolean.class);
     private static final Field<Boolean> DISABLED = DSL.field(DSL.name("disabled"), Boolean.class);
     private static final Field<Long> CREATED = DSL.field(DSL.name("created_at"), Long.class);
+    private static final Field<String> ROLE = DSL.field(DSL.name("role"), String.class);
+    private static final Field<String> NAMESPACES = DSL.field(DSL.name("namespaces"), String.class);
     private static final Field<String> TOKEN = DSL.field(DSL.name("token_hash"), String.class);
     private static final Field<String> USER_ID = DSL.field(DSL.name("user_id"), String.class);
     private static final Field<Long> EXPIRES = DSL.field(DSL.name("expires_at"), Long.class);
@@ -70,9 +76,9 @@ public class JdbcIdentityRepository implements IdentityRepository {
     public boolean create(LocalUser user) {
         try {
             return database.transactionResult(config -> DSL.using(config).insertInto(USERS)
-                .columns(ID, EMAIL, NAME, SALT, HASH, VERSION, OWNER, DISABLED, CREATED)
+                .columns(ID, EMAIL, NAME, SALT, HASH, VERSION, OWNER, DISABLED, CREATED, ROLE, NAMESPACES)
                 .values(user.id(), user.email(), user.name(), user.passwordSalt(), user.passwordHash(), user.authVersion(),
-                    user.owner(), user.disabled(), user.createdAt().toEpochMilli())
+                    user.owner(), user.disabled(), user.createdAt().toEpochMilli(), user.role().name(), namespaces(user.namespaces()))
                 .execute() == 1);
         } catch (IntegrityConstraintViolationException e) {
             if (findById(user.id()).isPresent() || findByEmail(user.email()).isPresent()) {
@@ -87,6 +93,7 @@ public class JdbcIdentityRepository implements IdentityRepository {
         return database.transactionResult(config -> DSL.using(config).update(USERS)
             .set(NAME, user.name()).set(SALT, user.passwordSalt()).set(HASH, user.passwordHash())
             .set(VERSION, user.authVersion()).set(DISABLED, user.disabled())
+            .set(ROLE, user.role().name()).set(NAMESPACES, namespaces(user.namespaces()))
             .where(ID.eq(user.id()).and(VERSION.eq(expectedAuthVersion))).execute() == 1);
     }
 
@@ -127,6 +134,23 @@ public class JdbcIdentityRepository implements IdentityRepository {
 
     private static LocalUser user(Record row) {
         return new LocalUser(row.get(ID), row.get(EMAIL), row.get(NAME), row.get(SALT), row.get(HASH), row.get(VERSION),
-            Boolean.TRUE.equals(row.get(OWNER)), Boolean.TRUE.equals(row.get(DISABLED)), Instant.ofEpochMilli(row.get(CREATED)));
+            Boolean.TRUE.equals(row.get(OWNER)), Boolean.TRUE.equals(row.get(DISABLED)), Instant.ofEpochMilli(row.get(CREATED)),
+            LocalRole.valueOf(row.get(ROLE)), namespaces(row.get(NAMESPACES)));
+    }
+
+    private static String namespaces(List<String> namespaces) {
+        try {
+            return JacksonMapper.ofJson().writeValueAsString(namespaces);
+        } catch (IOException e) {
+            throw new IllegalStateException("The account's namespace grants could not be saved.", e);
+        }
+    }
+
+    private static List<String> namespaces(String json) {
+        try {
+            return JacksonMapper.ofJson().readValue(json, JacksonMapper.ofJson().getTypeFactory().constructCollectionType(List.class, String.class));
+        } catch (IOException e) {
+            throw new IllegalStateException("The account's namespace grants could not be read.", e);
+        }
     }
 }

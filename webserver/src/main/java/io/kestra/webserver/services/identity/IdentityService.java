@@ -20,6 +20,7 @@ import io.kestra.core.exceptions.ValidationErrorException;
 import io.kestra.core.identity.IdentityRepository;
 import io.kestra.core.identity.LocalSession;
 import io.kestra.core.identity.LocalUser;
+import io.kestra.core.identity.LocalRole;
 import io.kestra.core.repositories.ArrayListTotal;
 import io.kestra.core.utils.AuthUtils;
 import io.kestra.core.utils.Hashing;
@@ -156,12 +157,31 @@ public class IdentityService {
         }
     }
 
+    public LocalUser requireAdministrator(HttpRequest<?> request) {
+        LocalUser user = requireUser(request);
+        if (LocalRole.ADMIN != user.role()) {
+            IdentityAuthorizationService.forbidden();
+        }
+        return user;
+    }
+
     public ArrayListTotal<LocalUser> listUsers(int page, int size) {
         return repository.findAll(page, size);
     }
 
     public LocalUser createUser(String email, String name, String password) {
-        LocalUser user = newUser(IdUtils.create(), email, name, password, false);
+        return createUser(null, email, name, password, LocalRole.VIEWER, List.of());
+    }
+
+    public LocalUser createUser(LocalUser administrator, String email, String name, String password, LocalRole role, List<String> namespaces) {
+        LocalRole selectedRole = role == null ? LocalRole.VIEWER : role;
+        if (administrator != null && (LocalRole.ADMIN != administrator.role() || !administrator.owner() && LocalRole.ADMIN == selectedRole)) {
+            IdentityAuthorizationService.forbidden();
+        }
+        List<String> grants = IdentityAuthorizationService.validateNamespaces(selectedRole, namespaces);
+        LocalUser basic = newUser(IdUtils.create(), email, name, password, false);
+        LocalUser user = new LocalUser(basic.id(), basic.email(), basic.name(), basic.passwordSalt(), basic.passwordHash(),
+            basic.authVersion(), false, false, basic.createdAt(), selectedRole, grants);
         if (!repository.create(user)) {
             throw new HttpStatusException(HttpStatus.CONFLICT, "An account with that email already exists.");
         }
@@ -169,18 +189,28 @@ public class IdentityService {
     }
 
     public LocalUser updateUser(String id, String name, boolean disabled, String password) {
+        return updateUser(null, id, name, disabled, password, null, null);
+    }
+
+    public LocalUser updateUser(LocalUser administrator, String id, String name, boolean disabled, String password, LocalRole role, List<String> namespaces) {
         LocalUser user = repository.findById(id)
             .orElseThrow(() -> new HttpStatusException(HttpStatus.NOT_FOUND, "The account does not exist."));
         if (user.owner()) {
             throw new HttpStatusException(HttpStatus.FORBIDDEN, "The identity owner must change their password through their own account.");
         }
+        LocalRole selectedRole = role == null ? user.role() : role;
+        if (administrator != null && (LocalRole.ADMIN != administrator.role() || !administrator.owner() &&
+            (LocalRole.ADMIN == user.role() || LocalRole.ADMIN == selectedRole))) {
+            IdentityAuthorizationService.forbidden();
+        }
+        List<String> grants = IdentityAuthorizationService.validateNamespaces(selectedRole, namespaces == null ? user.namespaces() : namespaces);
         String salt = password == null ? user.passwordSalt() : AuthUtils.generateSalt();
         if (password != null) {
             validatePassword(password);
         }
         LocalUser updated = new LocalUser(user.id(), user.email(), validateName(name), salt,
             password == null ? user.passwordHash() : AuthUtils.hashPassword(salt, password),
-            IdUtils.create(), false, disabled, user.createdAt());
+            IdUtils.create(), false, disabled, user.createdAt(), selectedRole, grants);
         update(user, updated);
         return updated;
     }
@@ -192,7 +222,7 @@ public class IdentityService {
         validatePassword(password);
         String salt = AuthUtils.generateSalt();
         LocalUser updated = new LocalUser(user.id(), user.email(), user.name(), salt, AuthUtils.hashPassword(salt, password),
-            IdUtils.create(), user.owner(), false, user.createdAt());
+            IdUtils.create(), user.owner(), false, user.createdAt(), user.role(), user.namespaces());
         update(user, updated);
         return updated;
     }

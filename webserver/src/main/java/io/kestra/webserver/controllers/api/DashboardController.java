@@ -14,6 +14,7 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.contexts.configuration.DashboardsConfiguration;
 import io.kestra.core.models.Label;
 import io.kestra.core.models.QueryFilter;
@@ -121,6 +122,7 @@ public class DashboardController {
     @ExecuteOn(TaskExecutors.IO)
     @Get
     @Operation(tags = { "Dashboards" }, summary = "Search for dashboards")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public PagedResults<DashboardResponse> searchDashboards(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "The filter query") @Nullable @QueryValue String q) throws ConstraintViolationException {
@@ -130,6 +132,7 @@ public class DashboardController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{id}")
     @Operation(tags = { "Dashboards" }, summary = "Get a dashboard")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public DashboardResponse getDashboard(
         @Parameter(description = "The dashboard id") @PathVariable String id) throws ConstraintViolationException {
         return findDashboard(tenantService.resolveTenant(), id)
@@ -140,6 +143,7 @@ public class DashboardController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "defaults/definitions")
     @Operation(tags = { "Dashboards" }, summary = "Get the built-in default dashboard definitions")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public Map<String, String> getDefaultDashboardDefinitions() {
         return DEFAULT_DASHBOARD_DEFINITIONS;
     }
@@ -207,6 +211,7 @@ public class DashboardController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "charts/preview")
     @Operation(tags = { "Dashboards" }, summary = "Preview a chart data")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public ChartData previewChart(
         @Parameter(description = "The chart") @Body @Valid PreviewRequest previewRequest) throws IOException {
         var fetchChartDataQuery = buildChartPreviewDataQuery(previewRequest);
@@ -216,6 +221,7 @@ public class DashboardController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "charts/state-counts")
     @Operation(tags = { "Dashboards" }, summary = "Count the executions of a chart by state")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public ChartStateCounts previewChartStateCounts(
         @Parameter(description = "The chart") @Body @Valid PreviewRequest previewRequest) throws IOException {
         return fetchChartStateCounts(buildChartPreviewDataQuery(previewRequest));
@@ -319,6 +325,7 @@ public class DashboardController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "{id}/charts/{chartId}/export", produces = MediaType.APPLICATION_OCTET_STREAM)
     @Operation(tags = { "Dashboards" }, summary = "Export a dashboard chart data")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<StreamedFile> exportDashboardChart(
         @Parameter(description = "The dashboard id") @PathVariable String id,
         @Parameter(description = "The chart id") @PathVariable String chartId,
@@ -337,6 +344,7 @@ public class DashboardController {
     @ExecuteOn(TaskExecutors.IO)
     @Post(uri = "charts/export", produces = MediaType.APPLICATION_OCTET_STREAM)
     @Operation(tags = { "Dashboards" }, summary = "Export a chart data")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<StreamedFile> exportChart(
         @Parameter(description = "The export format") @QueryValue(defaultValue = "CSV") ExportFormat format,
         @Parameter(description = "The chart") @Body @Valid PreviewRequest previewRequest) throws IOException {

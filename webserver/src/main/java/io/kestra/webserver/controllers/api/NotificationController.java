@@ -2,6 +2,7 @@ package io.kestra.webserver.controllers.api;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import io.kestra.core.exceptions.InvalidException;
 import io.kestra.core.notification.NotificationRepositoryInterface;
@@ -10,6 +11,8 @@ import io.kestra.core.notification.NotificationService;
 import io.kestra.core.notification.NotificationService.FollowSubscription;
 import io.kestra.core.notification.model.Notification;
 import io.kestra.webserver.services.SseConnectionMetrics;
+import io.kestra.webserver.services.identity.IdentityAuthorizationService;
+import io.kestra.webserver.services.identity.IdentityPermission;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpResponse;
@@ -32,11 +35,16 @@ import reactor.core.publisher.Flux;
 /**
  * Notifications are user-global (see class Javadoc on {@link NotificationRepositoryInterface}):
  * every endpoint resolves the current user via {@link #resolveCurrentUserId()} ({@code null} for
- * OSS's single implicit user), and {@link NotificationService} resolves their accessible tenants
+ * the implicit user when individual identity is disabled), and {@link NotificationService} resolves their accessible tenants
  * itself, rather than a single path/query {@code tenantId} as most other controllers do.
  */
 @Controller("/api/v1/notifications")
 public class NotificationController {
+    private final Optional<IdentityAuthorizationService> identityAuthorization;
+
+    public NotificationController(Optional<IdentityAuthorizationService> identityAuthorization) {
+        this.identityAuthorization = identityAuthorization;
+    }
 
     @Inject
     private NotificationService notificationService;
@@ -50,6 +58,7 @@ public class NotificationController {
         tags = { "Notifications" }, summary = "Poll for notifications updated since a given instant",
         description = "Interval-polling delta endpoint: returns notifications updated strictly after `since`, plus a fresh server timestamp to pass as `since` on the next poll."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public ApiNotificationsSince pollSince(
         @Parameter(description = "The server timestamp returned by a previous call to this endpoint (or to /history)") @QueryValue Instant since) {
         String userId = resolveCurrentUserId();
@@ -71,6 +80,7 @@ public class NotificationController {
         tags = { "Notifications" }, summary = "Follow live notification updates for the authenticated user",
         description = "Server-Sent Events stream: pushes every notification created or updated for the current user, restricted to their currently accessible tenants. The SSE event id is `created` or `updated`."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public Flux<Event<Notification>> listenUserNotifications() {
         FollowSubscription subscription = notificationService.follow(resolveCurrentUserId());
         return sseConnectionMetrics.track(subscription.flux(), "notification", subscription.unregister());
@@ -82,6 +92,7 @@ public class NotificationController {
         tags = { "Notifications" }, summary = "Browse notification history",
         description = "Cursor-based (not offset-based): returns up to `limit` notifications older than `before`, most recent first, plus a `nextCursor` for the following page. Offset pagination is unsafe here because rows are purged on a rolling TTL while the user scrolls."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public ApiNotificationHistory history(
         @Parameter(description = "Cursor of the previous page, as `<createdDate>,<id>`. Omit for the first page.") @QueryValue @Nullable String before,
         @Parameter(description = "Maximum number of notifications to return") @QueryValue(defaultValue = "20") int limit) {
@@ -105,6 +116,7 @@ public class NotificationController {
     @Get(uri = "/unread-count")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Notifications" }, summary = "Count unread notifications for the authenticated user")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public long unreadCount() {
         return notificationService.countUnread(resolveCurrentUserId());
     }
@@ -115,6 +127,7 @@ public class NotificationController {
         tags = { "Notifications" }, summary = "Mark a single notification as read",
         description = "Idempotent: a missing/already-read/foreign id is a no-op, not an error — the frontend never needs to special-case a 'not found' response for this action, and the global 404 handler never gets a chance to blow up the routed UI over what is functionally a success."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<Void> markRead(@PathVariable String id) {
         notificationService.markRead(resolveCurrentUserId(), id);
         return HttpResponse.noContent();
@@ -126,6 +139,7 @@ public class NotificationController {
         tags = { "Notifications" }, summary = "Mark a single notification as unread",
         description = "Idempotent: a missing/already-unread/foreign id is a no-op, not an error — same rationale as POST /{id}/read."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<Void> markUnread(@PathVariable String id) {
         notificationService.markUnread(resolveCurrentUserId(), id);
         return HttpResponse.noContent();
@@ -137,16 +151,17 @@ public class NotificationController {
         tags = { "Notifications" }, summary = "Mark all of the authenticated user's notifications as read",
         description = "Only affects notifications for tenants the user currently has access to."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public ApiMarkAllRead markAllRead() {
         return new ApiMarkAllRead(notificationService.markAllRead(resolveCurrentUserId()));
     }
 
     /**
-     * The authenticated user's id, or {@code null} when OSS has no real user model. Overridden in EE.
+     * The authenticated account id, or {@code null} when individual identity is unavailable.
      */
     @Nullable
     protected String resolveCurrentUserId() {
-        return null;
+        return identityAuthorization.map(policy -> policy.currentUser().orElseThrow().id()).orElse(null);
     }
 
     @Nullable

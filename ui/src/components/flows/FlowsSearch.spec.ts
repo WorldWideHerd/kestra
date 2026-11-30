@@ -1,5 +1,8 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from "vitest"
 import {reactive, ref} from "vue"
+import {createPinia, setActivePinia} from "pinia"
+import {useAuthStore} from "override/stores/auth"
+import type {IdentityRole} from "../../utils/identity"
 import {flushPromises} from "@vue/test-utils"
 import {i18nMount} from "../../../tests/unit/i18nMount"
 
@@ -85,6 +88,7 @@ import FlowsSearch from "./FlowsSearch.vue"
 
 describe("FlowsSearch", () => {
     beforeEach(() => {
+        setActivePinia(createPinia())
         vi.clearAllMocks()
         vi.useFakeTimers()
         mockRoute.query = {q: "first-query"}
@@ -98,6 +102,20 @@ describe("FlowsSearch", () => {
     afterEach(() => {
         vi.useRealTimers()
         document.title = ""
+    })
+
+    it.each<[IdentityRole, string[], boolean]>([
+        ["VIEWER", ["*"], false],
+        ["EDITOR", ["company.team"], false],
+        ["EDITOR", ["*"], true],
+        ["ADMIN", ["*"], true],
+    ])("limits source replacement for %s with grants %j", (role, namespaces, visible) => {
+        useAuthStore().identity = {id: "user", email: "user@example.com", name: "User", owner: false, disabled: false,
+            createdAt: "2026-11-30T00:00:00Z", role, namespaces}
+        const wrapper = i18nMount(FlowsSearch, {global: {stubs: {TopNavBar: true, NamespaceSelect: true,
+            SourceSearchResults: true, SourceSearchPreview: true}}})
+        expect(wrapper.find("[aria-label='source_search.show_replace']").exists()).toBe(visible)
+        wrapper.unmount()
     })
 
     it("keeps the loading state when a previous search resolves after the query changes", async () => {

@@ -16,7 +16,7 @@
                 </div>
 
                 <KsDropdownMenu>
-                    <KsDropdownItem v-if="authStore.identity?.owner" command="identity" data-test="identity-menu-item">
+                    <KsDropdownItem v-if="authStore.identity?.owner || authStore.identity?.role === 'ADMIN'" command="identity" data-test="identity-menu-item">
                         <KsIcon size="sm"><AccountGroupOutline /></KsIcon>
                         {{ $t("iam") }}
                     </KsDropdownItem>

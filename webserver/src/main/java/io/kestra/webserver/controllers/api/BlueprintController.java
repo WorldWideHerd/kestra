@@ -9,6 +9,7 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.exceptions.InvalidQueryFiltersException;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.utils.Enums;
@@ -54,6 +55,7 @@ public class BlueprintController {
         description = "Community blueprints are served by an external API, so complex query filters are not supported. "
             + "Only top-level `QUERY` and `TAGS` conditions are honored; logical (AND/OR) and nested filter groups are rejected with a 400."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public PagedResults<ApiBlueprintItem> searchBlueprints(
         @Valid @RequestBean Pagination paging,
         @Parameter(description = "The blueprint kind") Kind kind,
@@ -71,6 +73,7 @@ public class BlueprintController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(value = "/{kind}/{id}/source", produces = "application/yaml")
     @Operation(tags = { "Blueprints" }, summary = "Get a blueprint flow")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public String getBlueprintSource(
         @Parameter(description = "The blueprint id") String id,
         @Parameter(description = "The blueprint kind") Kind kind,
@@ -81,6 +84,7 @@ public class BlueprintController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(value = "/{kind}/{id}/graph")
     @Operation(tags = { "Blueprints" }, summary = "Get a blueprint graph")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public Map<String, Object> getBlueprintGraph(
         @Parameter(description = "The blueprint id") String id,
         @Parameter(description = "The blueprint kind") Kind kind,
@@ -91,6 +95,7 @@ public class BlueprintController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(value = "/{kind}/{id}")
     @Operation(tags = { "Blueprints" }, summary = "Get a blueprint")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public ApiBlueprintItemWithSource getBlueprint(
         @Parameter(description = "The blueprint id") String id,
         @Parameter(description = "The blueprint kind") Kind kind,
@@ -107,6 +112,7 @@ public class BlueprintController {
         description = "Community blueprints are served by an external API, so complex query filters are not supported. "
             + "Only top-level `QUERY` and `TAGS` conditions are honored; logical (AND/OR) and nested filter groups are rejected with a 400."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public List<ApiBlueprintTagItem> listBlueprintTags(
         @Parameter(description = "The blueprint kind") Kind kind,
         @Parameter(

@@ -1,39 +1,58 @@
 import {defineStore} from "pinia"
-import {currentIdentity, type IdentityUser} from "../../utils/identity"
+import {currentIdentity, identityAdministrator, type IdentityUser} from "../../utils/identity"
 
 export class Me {
-    instanceOwner = false
+    constructor(private identity?: IdentityUser) {}
 
-    hasAny(_permission: string, _namespace?: string) {
-        return true
+    get instanceOwner() {
+        return this.identity?.owner ?? false
     }
 
-
-    hasAnyAction(_permission: string, _action: string, _namespace?: string) {
-        return true
+    private actions(permission: string): string[] {
+        if (!this.identity || identityAdministrator(this.identity)) return ["*"]
+        if (this.identity.disabled) return []
+        const read = ["VIEW", "LIST", "EXPORT", "FOLLOW", "ACCESS_LOGS", "ACCESS_OUTPUTS", "ACCESS_FILES"]
+        if (permission === "DASHBOARD") return read
+        if (!["FLOW", "EXECUTION", "TRIGGER", "NAMESPACE", "KVSTORE"].includes(permission)) return []
+        if (this.identity.role !== "EDITOR") return read
+        if (permission === "NAMESPACE") return [...read, "MANAGE_FILES"]
+        const imports = permission === "FLOW" && this.identity.namespaces?.includes("*") ? ["IMPORT"] : []
+        return [...read, ...imports, "CREATE", "UPDATE", "DELETE", "EXECUTE", "RESTART", "KILL", "REPLAY", "PAUSE", "RESUME", "REVIEW",
+            "UNQUEUE", "FORCE_RUN", "CHANGE_LABELS", "DISABLE", "ENABLE", "VALIDATE", "UNLOCK", "BACKFILL"]
     }
 
-
-    isAllowed(_permission: string, _action: string, _namespace?: string) {
-        return true
+    hasAny(permission: string, namespace?: string) {
+        return this.hasAnyAction(permission, "VIEW", namespace)
     }
 
-
-    isAllowedGlobal(_permission: string, _action: string) {
-        return true
+    hasAnyAction(permission: string, action: string, namespace?: string) {
+        return namespace === undefined ? this.hasAnyActionOnAnyNamespace(permission, action) : this.isAllowed(permission, action, namespace)
     }
 
+    isAllowed(permission: string, action: string, namespace?: string) {
+        if (!this.identity || identityAdministrator(this.identity)) return true
+        if (!this.actions(permission).includes(action)) return false
+        const grants = this.identity.namespaces ?? []
+        return grants.includes("*") || namespace !== undefined && grants.some(grant => namespace === grant || namespace.startsWith(`${grant}.`))
+    }
 
-    hasAnyActionOnAnyNamespace(_permission: string, _action: string) {
-        return true
+    isAllowedGlobal(permission: string, action: string) {
+        return this.isAllowed(permission, action, "*")
+    }
+
+    hasAnyActionOnAnyNamespace(permission: string, action: string) {
+        if (!this.identity || identityAdministrator(this.identity)) return true
+        return this.actions(permission).includes(action) && (this.identity.namespaces?.length ?? 0) > 0
     }
 
     hasAnyRole() {
-        return true
+        return !this.identity || identityAdministrator(this.identity) || !this.identity.disabled && (this.identity.namespaces?.length ?? 0) > 0
     }
 
-    getNamespacesForAction(_permission: string, _action: string): string[] {
-        return []
+    getNamespacesForAction(permission: string, action: string): string[] {
+        if (!this.identity) return []
+        if (identityAdministrator(this.identity)) return ["*"]
+        return this.actions(permission).includes(action) ? [...this.identity.namespaces ?? []] : []
     }
 }
 
@@ -54,9 +73,11 @@ export const useAuthStore = defineStore("auth", {
     actions: {
         async loadIdentity(enabled: boolean) {
             this.identity = enabled ? await currentIdentity() : undefined
+            this.user = new Me(this.identity)
         },
         logout(){
             this.identity = undefined
+            this.user = new Me()
             return Promise.resolve(true)
         },
         correction(){

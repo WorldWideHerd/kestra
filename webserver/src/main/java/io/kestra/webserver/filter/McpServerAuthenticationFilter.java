@@ -80,6 +80,7 @@ public class McpServerAuthenticationFilter implements HttpServerFilter {
         ServerFilterChain chain,
         McpServer mcpServer) {
         if (mcpServer.serverType() == McpServer.ServerType.PUBLIC) {
+            identityService.ifPresent(identity -> identity.authenticate(request));
             // Public servers require no auth — enabled/disabled is the controller's concern
             request.getAttributes().put(MCP_AUTH_HANDLED, true);
             return chain.proceed(request);

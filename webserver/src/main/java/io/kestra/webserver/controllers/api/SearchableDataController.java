@@ -1,5 +1,6 @@
 package io.kestra.webserver.controllers.api;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.exceptions.NotFoundException;
 import io.kestra.core.repositories.ArrayListTotal;
 import io.kestra.core.repositories.ExecutionRepositoryInterface;
@@ -33,6 +34,7 @@ public class SearchableDataController {
     @ExecuteOn(TaskExecutors.IO)
     @Get(uri = "{executionId}")
     @Operation(tags = { "Searchable data" }, summary = "List the searchable data of an execution")
+    @IdentityPermission
     public PagedResults<SearchableDataInformation> listSearchableData(
         @Parameter(description = "The execution id") @PathVariable String executionId,
         @Valid @RequestBean UnsortedPagination paging) {

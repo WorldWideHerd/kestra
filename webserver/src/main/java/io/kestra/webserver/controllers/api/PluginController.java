@@ -7,6 +7,7 @@ import java.util.jar.Manifest;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.core.docs.*;
 import io.kestra.core.exceptions.KestraRuntimeException;
 import io.kestra.core.exceptions.NotFoundException;
@@ -119,6 +120,7 @@ public class PluginController {
         summary = "Get the JSON schema for a type",
         description = "The schema will be a [JSON Schema Draft 7](http://json-schema.org/draft-07/schema)"
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<Map<String, Object>> getSchemasFromType(
         @Parameter(description = "The schema needed") @PathVariable SchemaType type,
         @Parameter(description = "If schema should be an array of requested type") @Nullable @QueryValue(value = "arrayOf", defaultValue = "false") Boolean arrayOf,
@@ -226,6 +228,7 @@ public class PluginController {
         summary = "Get the properties part of the JSON schema for a type",
         description = "The schema will be a [JSON Schema Draft 7](http://json-schema.org/draft-07/schema)"
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<Map<String, Object>> getPropertiesFromType(
         @Parameter(description = "The schema needed") @PathVariable SchemaType type,
         @Parameter(hidden = true) @Nullable @Header(HttpHeaders.IF_NONE_MATCH) String ifNoneMatch) {
@@ -264,6 +267,7 @@ public class PluginController {
         tags = { "Plugins" },
         summary = "Get all types for an inputs"
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public List<InputType> getAllInputTypes() {
         return Stream.of(Type.values())
             // exclude edition-restricted (@EeOnly) input types (e.g. REUSABLE_INPUTS) from the open-source listing
@@ -279,6 +283,7 @@ public class PluginController {
         summary = "Get the JSON schema for an input type",
         description = "The schema will be a [JSON Schema Draft 7](http://json-schema.org/draft-07/schema)"
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public MutableHttpResponse<DocumentationWithSchema> getSchemaFromInputType(
         @Parameter(description = "The schema needed") @PathVariable Type type) throws IOException {
         ClassInputDocumentation classInputDocumentation = this.inputDocumentation(type);
@@ -307,6 +312,7 @@ public class PluginController {
     @Get
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Plugins" }, summary = "Get list of plugins")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public PagedResults<Plugin> listPlugins(
         @Parameter(description = "The current page") @QueryValue(value = "page", defaultValue = "1") int page,
         @Parameter(description = "The current page size") @QueryValue(value = "size", defaultValue = "1000") @Max(PageableUtils.MAX_PAGE_SIZE) int size,
@@ -329,6 +335,7 @@ public class PluginController {
             "trigger class, classified as core (bundled with Kestra Core), realtime (implements " +
             "RealtimeTriggerInterface) or app (implements PollingTriggerInterface)."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public PagedResults<ApiTriggerPlugin> listTriggerPlugins() {
         List<ApiTriggerPlugin> all = toTriggerPluginCatalog(pluginRegistry.plugins());
 
@@ -383,6 +390,7 @@ public class PluginController {
             "exposes at least one task implementing TicketingTaskInterface, named after the plugin manifest's " +
             "X-Kestra-Title."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public PagedResults<ApiTicketingSystem> listTicketingSystems() {
         List<ApiTicketingSystem> all = toTicketingSystemCatalog(pluginRegistry.plugins());
 
@@ -460,6 +468,7 @@ public class PluginController {
             "`hash` is non-null exactly when the class has an icon, so callers can still tell which classes to " +
             "render an icon for."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public MutableHttpResponse<Map<String, PluginIcon>> getPluginIcons() {
         return HttpResponse.ok(pluginIconsMetadataIndex()).header(HttpHeaders.CACHE_CONTROL, CACHE_DIRECTIVE);
     }
@@ -502,6 +511,7 @@ public class PluginController {
             "always answers 200 with `icon: null` rather than 404 — a bare 404 here would be indistinguishable, " +
             "to the frontend's shared HTTP client, from a genuine routing error and trip its global error page."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<PluginIconResponse> getPluginIcon(
         @Parameter(description = "The plugin full class name") @PathVariable String cls) {
         PluginIcon icon = resolvePluginIcon(cls);
@@ -520,6 +530,7 @@ public class PluginController {
             "is registered but ships no bundled icon. Cached indefinitely by the browser — callers append " +
             "`PluginIcon#hash` as a query param so the URL changes whenever the icon's bytes do."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<byte[]> getPluginIconSvg(
         @Parameter(description = "The plugin full class name") @PathVariable String cls) {
         PluginIcon icon = resolvePluginIcon(cls);
@@ -609,6 +620,7 @@ public class PluginController {
         description = "Answers the icon metadata of every plugin group and subgroup. As on `GET /plugins/icons` the " +
             "`icon` field is always null; the bytes come from `GET /plugins/icons/{cls}/icon.svg`."
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public MutableHttpResponse<Map<String, PluginIcon>> getPluginGroupIcons() {
         return HttpResponse.ok(pluginGroupIconsMetadataIndex()).header(HttpHeaders.CACHE_CONTROL, CACHE_DIRECTIVE);
     }
@@ -638,6 +650,7 @@ public class PluginController {
     @Get(uri = "{cls}")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Plugins" }, summary = "Get plugin documentation")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<DocumentationWithSchema> getPluginDocumentation(
         @Parameter(description = "The plugin full class name") @PathVariable String cls,
         @Parameter(description = "Include all the properties") @QueryValue(value = "all", defaultValue = "false") Boolean allProperties) throws IOException {
@@ -647,6 +660,7 @@ public class PluginController {
     @Get(uri = "{cls}/versions/{version}")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Plugins" }, summary = "Get plugin documentation")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<DocumentationWithSchema> getPluginDocumentationFromVersion(
         @Parameter(description = "The plugin type") @PathVariable String cls,
         @Parameter(description = "The plugin version") @PathVariable String version,
@@ -676,6 +690,7 @@ public class PluginController {
         tags = { "Plugins" },
         summary = "Get all versions for a plugin"
     )
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<ApiPluginVersions> getPluginVersions(
         @Parameter(description = "The plugin type") @PathVariable String cls) {
         return HttpResponse.ok(new ApiPluginVersions(cls, pluginRegistry.getAllVersionsForType(cls)));
@@ -684,6 +699,7 @@ public class PluginController {
     @Get("/groups/subgroups")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Plugins" }, summary = "Get plugins group by subgroups")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public List<Plugin> getPluginBySubgroups() {
         return Stream.concat(
             pluginRegistry.plugins()
@@ -704,6 +720,7 @@ public class PluginController {
     @Post("/pluginUiManifest")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Plugins" }, summary = "Get plugins group by subgroups")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public PluginUiManifest getPluginUiManifest(@Body List<TaskWithVersion> taskWithVersions) {
         Map<String, List<String>> pluginTasks = new HashMap<>();
         for (TaskWithVersion t : taskWithVersions) {
@@ -751,6 +768,7 @@ public class PluginController {
     @Get(value = "/{group}/pluginUi/{path:.*}")
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Plugins" }, summary = "Get plugins group by subgroups")
+    @IdentityPermission(IdentityPermission.Scope.QUERY)
     public HttpResponse<StreamedFile> getPluginUi(
         @Parameter(description = "The plugin group") @PathVariable String group,
         @Parameter(description = "The file path") @PathVariable String path) {

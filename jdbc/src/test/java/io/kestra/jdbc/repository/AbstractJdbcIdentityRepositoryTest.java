@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.kestra.core.identity.IdentityRepository;
 import io.kestra.core.identity.LocalSession;
 import io.kestra.core.identity.LocalUser;
+import io.kestra.core.identity.LocalRole;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.utils.IdUtils;
 
@@ -27,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 public abstract class AbstractJdbcIdentityRepositoryTest {
     @Inject
     IdentityRepository repository;
+    @Inject
+    io.kestra.jdbc.JooqDSLContextWrapper database;
 
     @Test
     void shouldNotOverwriteAnAccountWhenItsIdOrEmailAlreadyExists() {
@@ -187,5 +190,45 @@ public abstract class AbstractJdbcIdentityRepositoryTest {
         String id = IdUtils.create();
         return new LocalUser(id, id.toLowerCase() + "@example.com", "Test account", "salt", "hash", IdUtils.create(), false, false,
             Instant.ofEpochMilli(Instant.now().toEpochMilli()));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(LocalRole.class)
+    void shouldRoundTripRolesAndNamespaceGrantsInAccountsAndSessions(LocalRole role) {
+        LocalUser original = user();
+        LocalUser granted = new LocalUser(original.id(), original.email(), original.name(), original.passwordSalt(), original.passwordHash(),
+            original.authVersion(), false, false, original.createdAt(), role, List.of("company.team", "company.team_2", "other-project"));
+        assertThat(repository.create(granted)).isTrue();
+        assertThat(repository.findById(granted.id())).contains(granted);
+        assertThat(repository.findByEmail(granted.email())).contains(granted);
+        assertThat(repository.findAll(1, 10000)).contains(granted);
+        String token = IdUtils.create();
+        repository.createSession(new LocalSession(token, granted.id(), granted.authVersion(), Instant.now().plusSeconds(600)));
+        assertThat(repository.findSessionUser(token, Instant.now())).contains(granted);
+    }
+
+    @Test
+    void shouldUpdateGrantsAtomicallyWithSessionRevocationAndRejectStalePermissionWrites() {
+        LocalUser original = user();
+        repository.create(original);
+        String token = IdUtils.create();
+        repository.createSession(new LocalSession(token, original.id(), original.authVersion(), Instant.now().plusSeconds(600)));
+        LocalUser editor = new LocalUser(original.id(), original.email(), original.name(), original.passwordSalt(), original.passwordHash(),
+            "permission-version", false, false, original.createdAt(), LocalRole.EDITOR, List.of("company.team"));
+        assertThat(repository.update(editor, original.authVersion())).isTrue();
+        assertThat(repository.findSessionUser(token, Instant.now())).isEmpty();
+        assertThat(repository.update(original, original.authVersion())).isFalse();
+        assertThat(repository.findById(original.id())).contains(editor);
+    }
+
+    @Test
+    void shouldGiveLegacyAccountRowsTheLeastPrivilegedSchemaDefaults() {
+        LocalUser legacy = user();
+        database.transaction(config -> org.jooq.impl.DSL.using(config).insertInto(org.jooq.impl.DSL.table(org.jooq.impl.DSL.name("identity_users")))
+            .columns(java.util.stream.Stream.of("id", "email", "name", "password_salt", "password_hash", "auth_version", "is_owner", "disabled", "created_at")
+                .map(name -> org.jooq.impl.DSL.field(org.jooq.impl.DSL.name(name))).toList())
+            .values(legacy.id(), legacy.email(), legacy.name(), legacy.passwordSalt(), legacy.passwordHash(), legacy.authVersion(), false, false, legacy.createdAt().toEpochMilli())
+            .execute());
+        assertThat(repository.findById(legacy.id())).contains(legacy);
     }
 }

@@ -1,8 +1,10 @@
 package io.kestra.webserver.controllers.api;
 
 import java.time.Instant;
+import java.util.List;
 
 import io.kestra.core.identity.LocalUser;
+import io.kestra.core.identity.LocalRole;
 import io.kestra.webserver.models.api.Pagination;
 import io.kestra.webserver.responses.PagedResults;
 import io.kestra.webserver.services.identity.IdentityService;
@@ -44,24 +46,24 @@ public class IdentityController {
     }
 
     @Get("/users")
-    @Operation(tags = { "Identity" }, summary = "List accounts. Requires the identity owner.")
+    @Operation(tags = { "Identity" }, summary = "List accounts. Requires an administrator.")
     public PagedResults<ApiUser> list(HttpRequest<?> request, @Valid @RequestBean Pagination paging) {
-        identity.requireOwner(request);
+        identity.requireAdministrator(request);
         return PagedResults.of(identity.listUsers(paging.page(), paging.size()).map(ApiUser::of));
     }
 
     @Post("/users")
-    @Operation(tags = { "Identity" }, summary = "Create an account. Requires the identity owner.")
+    @Operation(tags = { "Identity" }, summary = "Create an account. Requires an administrator; only the owner may assign Admin.")
     public HttpResponse<ApiUser> create(HttpRequest<?> request, @Valid @Body CreateUser input) {
-        identity.requireOwner(request);
-        return HttpResponse.created(ApiUser.of(identity.createUser(input.email(), input.name(), input.password())));
+        LocalUser administrator = identity.requireAdministrator(request);
+        return HttpResponse.created(ApiUser.of(identity.createUser(administrator, input.email(), input.name(), input.password(), input.role(), input.namespaces())));
     }
 
     @Put("/users/{id}")
-    @Operation(tags = { "Identity" }, summary = "Update, disable, or reset an account. Invalidates its sessions. Requires the identity owner.")
+    @Operation(tags = { "Identity" }, summary = "Update an account and invalidate its sessions. Only the owner may manage administrators.")
     public ApiUser update(HttpRequest<?> request, String id, @Valid @Body UpdateUser input) {
-        identity.requireOwner(request);
-        return ApiUser.of(identity.updateUser(id, input.name(), input.disabled(), input.password()));
+        LocalUser administrator = identity.requireAdministrator(request);
+        return ApiUser.of(identity.updateUser(administrator, id, input.name(), input.disabled(), input.password(), input.role(), input.namespaces()));
     }
 
     @Post("/password")
@@ -71,14 +73,16 @@ public class IdentityController {
         return identity.signIn(request, updated, HttpResponse.ok(ApiUser.of(updated)));
     }
 
-    public record ApiUser(String id, String email, String name, boolean owner, boolean disabled, Instant createdAt) {
+    public record ApiUser(String id, String email, String name, boolean owner, boolean disabled, Instant createdAt,
+        LocalRole role, List<String> namespaces) {
         public static ApiUser of(LocalUser user) {
-            return new ApiUser(user.id(), user.email(), user.name(), user.owner(), user.disabled(), user.createdAt());
+            return new ApiUser(user.id(), user.email(), user.name(), user.owner(), user.disabled(), user.createdAt(), user.role(), user.namespaces());
         }
     }
 
     public record CreateUser(@NotBlank @Email @Size(max = 256) String email,
-        @NotBlank @Size(max = 256) String name, @NotBlank @Size(min = 8, max = 256) String password) {
+        @NotBlank @Size(max = 256) String name, @NotBlank @Size(min = 8, max = 256) String password,
+        @Nullable LocalRole role, @Nullable @Size(max = 100) List<@NotBlank @Size(max = 150) String> namespaces) {
         @Override
         public String toString() {
             return "CreateUser[redacted]";
@@ -86,7 +90,8 @@ public class IdentityController {
     }
 
     public record UpdateUser(@NotBlank @Size(max = 256) String name, @NotNull Boolean disabled,
-        @Nullable @Size(min = 8, max = 256) String password) {
+        @Nullable @Size(min = 8, max = 256) String password, @Nullable LocalRole role,
+        @Nullable @Size(max = 100) List<@NotBlank @Size(max = 150) String> namespaces) {
         @Override
         public String toString() {
             return "UpdateUser[redacted]";
