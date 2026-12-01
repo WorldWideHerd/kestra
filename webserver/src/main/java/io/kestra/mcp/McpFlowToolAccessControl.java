@@ -16,4 +16,7 @@ public interface McpFlowToolAccessControl {
      * @return the namespaces whose flows this caller may execute through that server
      */
     AccessScope executableScope(@Nullable String callerId, String tenantId, String serverId);
+
+    default void deniedExecution(@Nullable String callerId, String tenantId, String namespace, String flowId) {
+    }
 }

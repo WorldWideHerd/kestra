@@ -16,6 +16,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
 import io.kestra.core.events.Actor;
+import io.kestra.core.audit.AuditEvent;
+import io.kestra.core.audit.AuditService;
 import io.kestra.core.exceptions.ValidationErrorException;
 import io.kestra.core.identity.IdentityRepository;
 import io.kestra.core.identity.LocalSession;
@@ -55,6 +57,7 @@ public class IdentityService {
     private final IdentityConfiguration configuration;
     private final CookiesConfiguration cookies;
     private final Clock clock;
+    private final Optional<AuditService> audit;
     private final String dummySalt = AuthUtils.generateSalt();
     private final String dummyHash = AuthUtils.hashPassword(dummySalt, IdUtils.create());
     private final Cache<String, AtomicInteger> attempts = Caffeine.newBuilder()
@@ -62,16 +65,25 @@ public class IdentityService {
     private volatile boolean initialized;
 
     @Inject
+    public IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Optional<AuditService> audit) {
+        this(repository, legacyAuth, configuration, cookies, Clock.systemUTC(), audit);
+    }
+
     public IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies) {
         this(repository, legacyAuth, configuration, cookies, Clock.systemUTC());
     }
 
     IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Clock clock) {
+        this(repository, legacyAuth, configuration, cookies, clock, Optional.empty());
+    }
+
+    IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Clock clock, Optional<AuditService> audit) {
         this.repository = repository;
         this.legacyAuth = legacyAuth;
         this.configuration = configuration;
         this.cookies = cookies;
         this.clock = clock;
+        this.audit = audit;
     }
 
     public boolean isInitialized() {
@@ -86,7 +98,10 @@ public class IdentityService {
         if (legacy != null && legacy.getPassword().startsWith("$2")) {
             String email = normalizeEmail(legacy.getUsername());
             // A fixed primary key makes migration and first-account setup mutually exclusive across nodes.
-            repository.create(new LocalUser(OWNER_ID, email, email, legacy.getSalt(), legacy.getPassword(), IdUtils.create(), true, false, clock.instant()));
+            LocalUser owner = new LocalUser(OWNER_ID, email, email, legacy.getSalt(), legacy.getPassword(), IdUtils.create(), true, false, clock.instant());
+            if (repository.create(owner)) {
+                audit.ifPresent(service -> service.account(AuditEvent.Action.CREATE, null, null, owner, false));
+            }
             initialized = repository.findById(OWNER_ID).isPresent();
         }
         return initialized;
@@ -101,6 +116,7 @@ public class IdentityService {
             throw new HttpStatusException(HttpStatus.CONFLICT, "Identity has already been initialized.");
         }
         initialized = true;
+        audit.ifPresent(service -> service.account(AuditEvent.Action.CREATE, owner, null, owner, true));
         return owner;
     }
 
@@ -185,6 +201,7 @@ public class IdentityService {
         if (!repository.create(user)) {
             throw new HttpStatusException(HttpStatus.CONFLICT, "An account with that email already exists.");
         }
+        audit.ifPresent(service -> service.account(AuditEvent.Action.CREATE, administrator, null, user, true));
         return user;
     }
 
@@ -212,6 +229,7 @@ public class IdentityService {
             password == null ? user.passwordHash() : AuthUtils.hashPassword(salt, password),
             IdUtils.create(), false, disabled, user.createdAt(), selectedRole, grants);
         update(user, updated);
+        audit.ifPresent(service -> service.account(AuditEvent.Action.UPDATE, administrator, user, updated, password != null));
         return updated;
     }
 
@@ -224,6 +242,7 @@ public class IdentityService {
         LocalUser updated = new LocalUser(user.id(), user.email(), user.name(), salt, AuthUtils.hashPassword(salt, password),
             IdUtils.create(), user.owner(), false, user.createdAt(), user.role(), user.namespaces());
         update(user, updated);
+        audit.ifPresent(service -> service.account(AuditEvent.Action.PASSWORD_CHANGE, user, user, updated, true));
         return updated;
     }
 
@@ -235,6 +254,7 @@ public class IdentityService {
         Instant expiry = clock.instant().plus(configuration.sessionTtl());
         repository.deleteExpiredSessions(clock.instant());
         repository.createSession(new LocalSession(Hashing.sha256Hex(token), user.id(), user.authVersion(), expiry));
+        request.setAttribute(USER_ATTRIBUTE, user);
         return response.cookie(cookie(request, SESSION_COOKIE, token, true, configuration.sessionTtl().toSeconds()))
             .cookie(cookie(request, BasicAuthService.BASIC_AUTH_FLAG_COOKIE_NAME, "true", false, configuration.sessionTtl().toSeconds()))
             .cookie(cookie(request, BasicAuthService.BASIC_AUTH_COOKIE_NAME, "", true, 0))
@@ -242,6 +262,11 @@ public class IdentityService {
     }
 
     public <T> MutableHttpResponse<T> signOut(HttpRequest<?> request, MutableHttpResponse<T> response) {
+        var authorization = request.getHeaders().getAuthorization();
+        Optional<LocalUser> caller = authorization.isPresent()
+            ? authorization.filter(header -> header.regionMatches(true, 0, "Bearer ", 0, 7)).flatMap(header -> findSession(header.substring(7)))
+            : sessionToken(request).flatMap(this::findSession);
+        caller.ifPresent(user -> request.setAttribute(USER_ATTRIBUTE, user));
         sessionToken(request).ifPresent(token -> repository.deleteSession(Hashing.sha256Hex(token)));
         request.getHeaders().getAuthorization().filter(header -> header.regionMatches(true, 0, "Bearer ", 0, 7))
             .ifPresent(header -> repository.deleteSession(Hashing.sha256Hex(header.substring(7))));

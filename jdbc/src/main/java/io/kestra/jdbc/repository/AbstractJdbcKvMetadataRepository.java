@@ -9,6 +9,8 @@ import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
 
+import io.kestra.core.audit.AuditEvent;
+import io.kestra.core.audit.AuditService;
 import io.kestra.core.models.FetchVersion;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.TenantAndNamespace;
@@ -21,9 +23,17 @@ import jakarta.annotation.Nullable;
 
 public abstract class AbstractJdbcKvMetadataRepository extends AbstractJdbcCrudRepository<PersistedKvMetadata> implements KvMetadataRepositoryInterface {
 
+    private final Optional<AuditService> audit;
+
     public AbstractJdbcKvMetadataRepository(
         io.kestra.jdbc.AbstractJdbcRepository<PersistedKvMetadata> jdbcRepository) {
+        this(jdbcRepository, Optional.empty());
+    }
+
+    public AbstractJdbcKvMetadataRepository(
+        io.kestra.jdbc.AbstractJdbcRepository<PersistedKvMetadata> jdbcRepository, Optional<AuditService> audit) {
         super(jdbcRepository);
+        this.audit = audit;
     }
 
     @Override
@@ -152,7 +162,7 @@ public abstract class AbstractJdbcKvMetadataRepository extends AbstractJdbcCrudR
 
     @Override
     public PersistedKvMetadata save(PersistedKvMetadata kvMetadata) {
-        return this.jdbcRepository
+        PersistedKvMetadata saved = this.jdbcRepository
             .getDslContextWrapper()
             .transactionResult(configuration ->
             {
@@ -160,6 +170,8 @@ public abstract class AbstractJdbcKvMetadataRepository extends AbstractJdbcCrudR
 
                 return saveKvMetadata(context, kvMetadata);
             });
+        audit.ifPresent(service -> service.metadata(AuditEvent.Resource.KV, saved.getTenantId(), saved.getNamespace(), saved.getName(), saved.isDeleted()));
+        return saved;
     }
 
     private PersistedKvMetadata saveKvMetadata(DSLContext context, PersistedKvMetadata kvMetadata) {

@@ -194,6 +194,7 @@ public class ToolCatalog {
             // The enforcement point: every front door (in-process loop, later the MCP projection) runs
             // through here, acting as the caller. The ModeProfiles pre-filter is UX only.
             if (!permissionEvaluator.isAllowed(entry, context.tenant(), context.principal())) {
+                permissionEvaluator.denied(entry, context.tenant(), context.principal());
                 throw new ToolPermissionDeniedException(entry.name(), context.tenant());
             }
         }

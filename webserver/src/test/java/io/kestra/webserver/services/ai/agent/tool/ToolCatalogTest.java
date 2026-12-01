@@ -23,6 +23,19 @@ class ToolCatalogTest {
     private static final AgentToolPermissionEvaluator DENY_ALL = (permission, tenant, principal) -> false;
 
     @Test
+    void shouldNotifyDenialOnlyForAnActualDispatch() {
+        AgentToolPermissionEvaluator evaluator = mock(AgentToolPermissionEvaluator.class);
+        ToolCatalog catalog = newCatalog(evaluator);
+        var entry = catalog.byName("update-artefact").orElseThrow();
+        org.mockito.Mockito.verifyNoInteractions(evaluator);
+        assertThatThrownBy(() -> catalog.dispatch(request("update-artefact"), AgentCallContext.Context.ofTenant("unit")))
+            .isInstanceOf(ToolPermissionDeniedException.class);
+        org.mockito.Mockito.verify(evaluator).isAllowed(entry, "unit", null);
+        org.mockito.Mockito.verify(evaluator).denied(entry, "unit", null);
+        org.mockito.Mockito.verifyNoMoreInteractions(evaluator);
+    }
+
+    @Test
     void shouldExecuteToolWhenPermissionAllowed() {
         // Given
         ToolCatalog catalog = newCatalog(ALLOW_ALL);

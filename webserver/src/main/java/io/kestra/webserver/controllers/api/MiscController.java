@@ -86,6 +86,9 @@ public class MiscController {
     Optional<IdentityService> identityService = Optional.empty();
 
     @Inject
+    Optional<io.kestra.core.audit.AuditService> auditService = Optional.empty();
+
+    @Inject
     Optional<AiServiceManager> aiServiceManager = Optional.empty();
 
     @Inject
@@ -174,6 +177,7 @@ public class MiscController {
             .isBasicAuthInitialized(isBasicAuthInitialized())
             .isBasicAuthManagedByConfig(identityService.isEmpty() && basicAuthService.map(BasicAuthService::isManagedByConfig).orElse(false))
             .identityEnabled(identityService.isPresent())
+            .auditEnabled(auditService.isPresent())
             .systemNamespace(systemFlowsConfiguration.namespace())
             .hiddenLabelsPrefixes(hiddenLabelsPrefixes)
             .url(kestraUrl)
@@ -426,6 +430,9 @@ public class MiscController {
 
         @JsonInclude
         Boolean identityEnabled;
+
+        @JsonInclude
+        Boolean auditEnabled;
     }
 
     @Value

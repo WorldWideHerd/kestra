@@ -12,7 +12,6 @@ const DEMO_PAGES = [
     "cases/list",
     "admin/iam",
     "admin/tenants/list",
-    "admin/auditlogs/list",
     "admin/quotas/list",
     "admin/policies",
     "admin/instance",
@@ -43,6 +42,12 @@ describe("routes ossOnly marker", () => {
 
         // Then
         // Flagging a route removes it from EE, so any addition should surface in this diff.
-        expect(ossOnlyNames).toEqual(["identity/users", "setup", ...DEMO_PAGES])
+        expect(ossOnlyNames.toSorted()).toEqual(["identity/users", "setup", "admin/auditlogs/list", ...DEMO_PAGES].toSorted())
+    })
+
+    it("keeps the conditional local audit page exclusive to OSS", () => {
+        const audit = routes.find(route => route.name === "admin/auditlogs/list")
+        expect(audit?.ossOnly).toBe(true)
+        expect(String(audit?.component)).toContain("components/audit/AuditPage.vue")
     })
 })

@@ -71,6 +71,7 @@ class IdentityRbacIntegrationTest {
     @Inject NamespaceFactory namespaces;
     @Inject McpToolService mcpTools;
     @Inject NotificationRepositoryInterface notifications;
+    @Inject io.kestra.core.audit.AuditRepository audit;
 
     private final Map<LocalRole, String> tokens = new HashMap<>();
     private String allowed;
@@ -444,6 +445,9 @@ class IdentityRbacIntegrationTest {
         assertThat(tools).extracting(tool -> tool.tool().name()).containsExactly("allowed-tool");
         assertThat(mcpTools.view(context.toBuilder().userId(viewer.id()).build()).tools()).isEmpty();
         assertThat(mcpTools.view(context.toBuilder().userId(null).build()).tools()).isEmpty();
+        var deniedCalls = new io.kestra.core.audit.AuditQuery(null, null, editor.id(), null, io.kestra.core.audit.AuditEvent.Category.ACCESS,
+            io.kestra.core.audit.AuditEvent.Action.EXECUTE, io.kestra.core.audit.AuditEvent.Resource.FLOW, "mcp-tool", io.kestra.core.audit.AuditEvent.Outcome.DENIED);
+        assertThat(audit.find("main", deniedCalls, 1, 25)).isEmpty();
 
         identity.updateUser(users.findById(IdentityService.OWNER_ID).orElseThrow(), editor.id(), editor.name(), false, null, LocalRole.VIEWER, List.of(allowed));
         McpAsyncServerExchange exchange = org.mockito.Mockito.mock(McpAsyncServerExchange.class);
@@ -452,7 +456,9 @@ class IdentityRbacIntegrationTest {
         assertThat(result).isNotNull();
         assertThat(result.isError()).isTrue();
         assertThat(result.content().toString()).contains("Not permitted");
+        assertThat(audit.find("main", deniedCalls, 1, 25)).hasSize(1).allSatisfy(event -> assertThat(event.namespace()).isEqualTo(allowed));
         assertThat(mcpTools.view(context).tools()).isEmpty();
+        assertThat(audit.find("main", deniedCalls, 1, 25)).hasSize(1);
     }
 
     private Notification notification(String userId, String title) {

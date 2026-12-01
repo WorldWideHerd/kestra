@@ -25,6 +25,11 @@ export function identityEnabled(configuration: unknown): boolean {
 
 export const identityUrl = () => `${apiUrlWithoutTenants()}/identity`
 
+export function auditEnabled(configuration: unknown): boolean {
+    return identityEnabled(configuration) && "auditEnabled" in (configuration as object) &&
+        (configuration as {auditEnabled?: boolean}).auditEnabled === true
+}
+
 export async function currentIdentity(): Promise<IdentityUser> {
     return (await useClient().get<IdentityUser>(`${identityUrl()}/me`)).data
 }

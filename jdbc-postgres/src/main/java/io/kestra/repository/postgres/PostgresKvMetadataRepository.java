@@ -1,6 +1,10 @@
 package io.kestra.repository.postgres;
 
+import java.util.Optional;
+
 import org.jooq.Condition;
+
+import io.kestra.core.audit.AuditService;
 
 import io.kestra.core.models.kv.PersistedKvMetadata;
 import io.kestra.core.repositories.RepositoryBean;
@@ -14,8 +18,8 @@ import jakarta.inject.Named;
 public class PostgresKvMetadataRepository extends AbstractJdbcKvMetadataRepository {
     @Inject
     public PostgresKvMetadataRepository(
-        @Named("kvMetadata") PostgresRepository<PersistedKvMetadata> repository) {
-        super(repository);
+        @Named("kvMetadata") PostgresRepository<PersistedKvMetadata> repository, Optional<AuditService> audit) {
+        super(repository, audit);
     }
 
     @Override

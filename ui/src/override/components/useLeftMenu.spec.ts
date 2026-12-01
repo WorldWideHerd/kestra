@@ -1,6 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {createPinia, setActivePinia} from "pinia"
 import {useAuthStore} from "override/stores/auth"
+import {useMiscStore} from "override/stores/misc"
 
 vi.mock("vue-i18n", () => ({
     useI18n: () => ({t: (key: string) => `translated:${key}`}),
@@ -46,9 +47,15 @@ describe("useLeftMenu", () => {
         useAuthStore().identity = {id: "user", email: "user@example.com", name: "User", owner: false, disabled: false,
             createdAt: "2026-11-30T10:00:00Z", role, namespaces: role === "ADMIN" ? ["*"] : ["company.team"]}
         const items = useLeftMenu().menu.value.flatMap(section => section.child ?? [])
-        for (const id of ["iam", "secrets", "mcp-servers", "concurrency-limits"]) {
+        for (const id of ["iam", "secrets", "mcp-servers", "concurrency-limits", "audit-logs"]) {
             expect(items.find(item => item.id === id)?.hidden).toBe(role !== "ADMIN")
         }
         expect(items.find(item => item.id === "flows")?.hidden).not.toBe(true)
+    })
+
+    it.each([true, false])("unlocks the audit menu only when the server exposes the capability (%s)", available => {
+        useMiscStore().configs = Object.assign({isBasicAuthInitialized: true}, {identityEnabled: true, auditEnabled: available})
+        const audit = useLeftMenu().menu.value.flatMap(section => section.child ?? []).find(item => item.id === "audit-logs")
+        expect(audit?.attributes?.locked).toBe(!available)
     })
 })

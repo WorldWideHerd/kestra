@@ -50,7 +50,7 @@ Sessions are shared between webservers through the database. Logout revokes the 
 
 API clients may use `Authorization: Basic` with an individual account's email/password or `Authorization: Bearer` with a session token. Invalid explicit credentials never fall back to a cookie. Password authentication allows ten attempts per normalized email and remote IP per minute on each webserver, resetting after a successful login. Concurrent attempts count toward the same limit. Existing CSRF validation also covers identity session cookies.
 
-Authenticated requests propagate the stable account ID through Kestra's existing event actor context, providing attribution for the later audit-log implementation.
+Authenticated requests propagate the stable account ID through Kestra's existing event actor context. [Persistent audit logs](AUDIT_LOGS.md) use that context for account and resource attribution.
 
 Private MCP sessions are owned by the authenticated account ID. Other accounts cannot reuse or close those sessions. The same account can reconnect after a new login, and MCP execution attribution uses its email.
 

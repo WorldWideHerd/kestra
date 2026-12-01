@@ -13,6 +13,8 @@ import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
 
+import io.kestra.core.audit.AuditEvent;
+import io.kestra.core.audit.AuditService;
 import io.kestra.core.models.FetchVersion;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.TenantAndNamespace;
@@ -26,9 +28,17 @@ import jakarta.annotation.Nullable;
 public abstract class AbstractJdbcNamespaceFileMetadataRepository extends AbstractJdbcRepository implements NamespaceFileMetadataRepositoryInterface {
     protected final io.kestra.jdbc.AbstractJdbcRepository<NamespaceFileMetadata> jdbcRepository;
 
+    private final Optional<AuditService> audit;
+
     public AbstractJdbcNamespaceFileMetadataRepository(
         io.kestra.jdbc.AbstractJdbcRepository<NamespaceFileMetadata> jdbcRepository) {
+        this(jdbcRepository, Optional.empty());
+    }
+
+    public AbstractJdbcNamespaceFileMetadataRepository(
+        io.kestra.jdbc.AbstractJdbcRepository<NamespaceFileMetadata> jdbcRepository, Optional<AuditService> audit) {
         this.jdbcRepository = jdbcRepository;
+        this.audit = audit;
     }
 
     @Override
@@ -187,7 +197,7 @@ public abstract class AbstractJdbcNamespaceFileMetadataRepository extends Abstra
 
     @Override
     public NamespaceFileMetadata save(NamespaceFileMetadata namespaceFileMetadata) {
-        return this.jdbcRepository
+        NamespaceFileMetadata saved = this.jdbcRepository
             .getDslContextWrapper()
             .transactionResult(configuration ->
             {
@@ -221,5 +231,7 @@ public abstract class AbstractJdbcNamespaceFileMetadataRepository extends Abstra
 
                 return nsFileMetadataToPersist;
             });
+        audit.ifPresent(service -> service.metadata(AuditEvent.Resource.NAMESPACE_FILE, saved.getTenantId(), saved.getNamespace(), saved.getPath(), saved.isDeleted()));
+        return saved;
     }
 }

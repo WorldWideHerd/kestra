@@ -12,4 +12,7 @@ import io.micronaut.core.annotation.Nullable;
  */
 public interface AgentToolPermissionEvaluator {
     boolean isAllowed(ToolCatalog.ToolEntry entry, String tenant, @Nullable AgentPrincipal principal);
+
+    default void denied(ToolCatalog.ToolEntry entry, String tenant, @Nullable AgentPrincipal principal) {
+    }
 }

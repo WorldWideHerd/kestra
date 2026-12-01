@@ -166,6 +166,7 @@ public class McpToolService implements McpToolSource {
                 context.getUserId(), context.getTenantId(), context.getServerId()
             );
             if (!McpToolScope.allows(callerScope, flow.getNamespace())) {
+                accessControl.deniedExecution(context.getUserId(), flow.getTenantId(), flow.getNamespace(), flow.getId());
                 log.debug(
                     "Rejecting MCP tool '{}' call for flow {}/{}/{}: caller '{}' cannot execute in that namespace",
                     toolTrigger.getToolName(), flow.getTenantId(), flow.getNamespace(), flow.getId(), context.getUserId()

@@ -37,7 +37,8 @@ import RocketLaunchOutline from "vue-material-design-icons/RocketLaunchOutline.v
 import McpIcon from "../../components/McpIcon.vue"
 import {useAiEnabled} from "../../composables/useAiEnabled"
 import {useAuthStore} from "override/stores/auth"
-import {identityAdministrator} from "../../utils/identity"
+import {auditEnabled, identityAdministrator} from "../../utils/identity"
+import {useMiscStore} from "override/stores/misc"
 
 export type MenuItem = {
     id?: string; // Generated at the end of menu computation
@@ -65,6 +66,7 @@ export function useLeftMenu() {
     const {t} = useI18n({useScope: "global"})
     const aiEnabled = useAiEnabled()
     const authStore = useAuthStore()
+    const miscStore = useMiscStore()
     const restrictedIdentity = computed(() => authStore.identity !== undefined && !identityAdministrator(authStore.identity))
 
     /**
@@ -351,6 +353,7 @@ export function useLeftMenu() {
                     },
                     {
                         id: "audit-logs",
+                        hidden: restrictedIdentity.value,
                         title: t("auditlogs"),
                         routes: routeStartWith("admin/auditlogs"),
                         href: {
@@ -360,7 +363,7 @@ export function useLeftMenu() {
                             element: FileDocumentOutline,
                         },
                         attributes: {
-                            locked: true,
+                            locked: !auditEnabled(miscStore.configs),
                         },
                     },
                     {

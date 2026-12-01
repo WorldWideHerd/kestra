@@ -1,6 +1,7 @@
 package io.kestra.webserver.filter;
 
 import io.kestra.core.identity.LocalUser;
+import io.kestra.core.audit.AuditContext;
 import io.kestra.webserver.services.identity.IdentityService;
 import io.kestra.webserver.services.identity.IdentityContext;
 
@@ -23,6 +24,7 @@ public class IdentityActorFilter implements Ordered {
 
     @RequestFilter
     public void propagate(HttpRequest<?> request, MutablePropagatedContext context) {
+        request.getAttribute(AuditContext.REQUEST_ID, String.class).ifPresent(id -> context.add(new AuditContext(id)));
         request.getAttribute(IdentityService.USER_ATTRIBUTE, LocalUser.class)
             .ifPresent(user -> {
                 context.add(identity.actor(request, user));

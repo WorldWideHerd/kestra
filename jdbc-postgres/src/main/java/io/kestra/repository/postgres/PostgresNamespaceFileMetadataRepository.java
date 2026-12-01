@@ -1,6 +1,10 @@
 package io.kestra.repository.postgres;
 
+import java.util.Optional;
+
 import org.jooq.Condition;
+
+import io.kestra.core.audit.AuditService;
 
 import io.kestra.core.models.namespaces.files.NamespaceFileMetadata;
 import io.kestra.core.repositories.RepositoryBean;
@@ -14,8 +18,8 @@ import jakarta.inject.Named;
 public class PostgresNamespaceFileMetadataRepository extends AbstractJdbcNamespaceFileMetadataRepository {
     @Inject
     public PostgresNamespaceFileMetadataRepository(
-        @Named("namespaceFileMetadata") PostgresRepository<NamespaceFileMetadata> repository) {
-        super(repository);
+        @Named("namespaceFileMetadata") PostgresRepository<NamespaceFileMetadata> repository, Optional<AuditService> audit) {
+        super(repository, audit);
     }
 
     @Override
