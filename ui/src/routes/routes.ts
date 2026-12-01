@@ -12,6 +12,7 @@ import {aiEnabledGuard} from "../composables/useAiEnabled"
 export type KestraRouteRecord = RouteRecordRaw & {ossOnly?: boolean}
 
 const routes: KestraRouteRecord[] = [
+    {name: "identity/providers", path: "/:tenant?/account/identity", component: () => import("../components/identity/IdentityProviders.vue"), ossOnly: true},
     //Initial
     {name: "root", path: "/", redirect: {name: "home"}, meta: {layout: {template: "<div />"}, anonymous: true}},
 

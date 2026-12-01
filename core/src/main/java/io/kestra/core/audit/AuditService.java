@@ -53,11 +53,15 @@ public class AuditService {
     }
 
     public void account(AuditEvent.Action action, LocalUser administrator, LocalUser before, LocalUser after, boolean passwordChanged) {
+        account(action, administrator, before, after, passwordChanged, "IdentityService." + action.name());
+    }
+
+    public void account(AuditEvent.Action action, LocalUser administrator, LocalUser before, LocalUser after, boolean passwordChanged, String operation) {
         Actor captured = PropagatedContext.getOrEmpty().find(Actor.class).orElse(null);
         Actor actor = administrator == null ? captured : new Actor(administrator.id(), captured == null ? null : captured.ipAddress(), null);
         LocalUser subject = after == null ? before : after;
         record(AuditEvent.Category.ACCOUNT, action, AuditEvent.Resource.ACCOUNT, "main", null, subject.id(), actor,
-            AuditEvent.Outcome.SUCCESS, null, "IdentityService." + action.name(), requestId(),
+            AuditEvent.Outcome.SUCCESS, null, operation, requestId(),
             new AuditEvent.AccountChange(state(before), state(after), passwordChanged));
     }
 

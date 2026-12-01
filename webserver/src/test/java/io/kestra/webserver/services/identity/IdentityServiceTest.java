@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import io.kestra.core.identity.IdentityRepository;
@@ -215,6 +216,25 @@ class IdentityServiceTest {
         assertThat(otherNode.login(HttpRequest.GET("/"), owner.email(), PASSWORD)).isEmpty();
         verify(legacy, times(1)).credentials();
         verify(repository, times(1)).create(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false,false", "false,true,false,true", "true,false,false,true", "true,true,false,true", "false,,false,false", "true,,false,true", "false,,true,true", "true,,true,true", "false,false,true,false"})
+    void shouldCreateEachAuthenticationCookieOnceWithTheRequiredSecurePolicy(boolean forceSecure, Boolean configured, boolean requestSecure, boolean expected) {
+        var service = new IdentityService(repository, legacy, new IdentityConfiguration(true, Duration.ofHours(8)), new CookiesConfiguration(configured), Clock.fixed(NOW, ZoneOffset.UTC));
+        HttpRequest<?> request = mock(HttpRequest.class);
+        var browserCookies = mock(Cookies.class);
+        when(request.getCookies()).thenReturn(browserCookies);
+        when(request.getHeaders()).thenReturn(HttpRequest.GET("/").getHeaders());
+        when(request.getUri()).thenReturn(java.net.URI.create("http://kestra.example/"));
+        when(request.isSecure()).thenReturn(requestSecure);
+        var response = service.signIn(request, user(), HttpResponse.noContent(), forceSecure);
+        for (String name : java.util.List.of(IdentityService.SESSION_COOKIE, BasicAuthService.BASIC_AUTH_FLAG_COOKIE_NAME, BasicAuthService.BASIC_AUTH_COOKIE_NAME)) {
+            var cookie = response.getCookies().findCookie(name).orElseThrow();
+            assertThat(cookie.isSecure()).as(name).isEqualTo(expected);
+            assertThat(cookie.getSameSite()).contains(SameSite.Strict);
+            assertThat(response.getHeaders().getAll("Set-Cookie").stream().filter(value -> value.startsWith(name + "=")).count()).isEqualTo(1);
+        }
     }
 
     private static Stream<String> invalidPasswords() {

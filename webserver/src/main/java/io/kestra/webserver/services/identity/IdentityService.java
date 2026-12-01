@@ -167,6 +167,15 @@ public class IdentityService {
             .orElseThrow(() -> new HttpStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required."));
     }
 
+    public Optional<String> currentSessionHash(HttpRequest<?> request) {
+        var authorization = request.getHeaders().getAuthorization();
+        Optional<String> token = authorization.isPresent()
+            ? authorization.filter(header -> header.regionMatches(true, 0, "Bearer ", 0, 7)).map(header -> header.substring(7))
+            : sessionToken(request);
+        return token.filter(value -> value.length() == 43).map(Hashing::sha256Hex)
+            .filter(hash -> repository.findSessionUser(hash, clock.instant()).filter(user -> user.id().equals(requireUser(request).id())).isPresent());
+    }
+
     public void requireOwner(HttpRequest<?> request) {
         if (!requireUser(request).owner()) {
             throw new HttpStatusException(HttpStatus.FORBIDDEN, "Only the identity owner can manage accounts.");
@@ -247,6 +256,10 @@ public class IdentityService {
     }
 
     public <T> MutableHttpResponse<T> signIn(HttpRequest<?> request, LocalUser user, MutableHttpResponse<T> response) {
+        return signIn(request, user, response, false);
+    }
+
+    public <T> MutableHttpResponse<T> signIn(HttpRequest<?> request, LocalUser user, MutableHttpResponse<T> response, boolean requireSecure) {
         sessionToken(request).ifPresent(token -> repository.deleteSession(Hashing.sha256Hex(token)));
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
@@ -255,9 +268,9 @@ public class IdentityService {
         repository.deleteExpiredSessions(clock.instant());
         repository.createSession(new LocalSession(Hashing.sha256Hex(token), user.id(), user.authVersion(), expiry));
         request.setAttribute(USER_ATTRIBUTE, user);
-        return response.cookie(cookie(request, SESSION_COOKIE, token, true, configuration.sessionTtl().toSeconds()))
-            .cookie(cookie(request, BasicAuthService.BASIC_AUTH_FLAG_COOKIE_NAME, "true", false, configuration.sessionTtl().toSeconds()))
-            .cookie(cookie(request, BasicAuthService.BASIC_AUTH_COOKIE_NAME, "", true, 0))
+        return response.cookie(cookie(request, SESSION_COOKIE, token, true, configuration.sessionTtl().toSeconds(), requireSecure))
+            .cookie(cookie(request, BasicAuthService.BASIC_AUTH_FLAG_COOKIE_NAME, "true", false, configuration.sessionTtl().toSeconds(), requireSecure))
+            .cookie(cookie(request, BasicAuthService.BASIC_AUTH_COOKIE_NAME, "", true, 0, requireSecure))
             .header("Cache-Control", "no-store");
     }
 
@@ -302,7 +315,11 @@ public class IdentityService {
     }
 
     private Cookie cookie(HttpRequest<?> request, String name, String value, boolean httpOnly, long maxAge) {
-        return Cookie.of(name, value).path("/").httpOnly(httpOnly).secure(cookies.isSecure(request)).sameSite(SameSite.Strict).maxAge(maxAge);
+        return cookie(request, name, value, httpOnly, maxAge, false);
+    }
+
+    private Cookie cookie(HttpRequest<?> request, String name, String value, boolean httpOnly, long maxAge, boolean requireSecure) {
+        return Cookie.of(name, value).path("/").httpOnly(httpOnly).secure(requireSecure || cookies.isSecure(request)).sameSite(SameSite.Strict).maxAge(maxAge);
     }
 
     private LocalUser newUser(String id, String email, String name, String password, boolean owner) {

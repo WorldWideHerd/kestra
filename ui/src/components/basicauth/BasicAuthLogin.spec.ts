@@ -24,6 +24,7 @@ vi.mock("../../utils/posthog", () => ({identifyPosthogUser: vi.fn()}))
 vi.mock("override/stores/misc", () => ({useMiscStore: () => ({loadConfigs: vi.fn().mockResolvedValue({})})}))
 
 const messages = {
+    "sign in failed": "Sign in failed",
     email: "Email",
     password: "Password",
     setup: {login_title: "Login", login: "Login", troubleshooting: "Troubleshooting"},
@@ -80,6 +81,22 @@ describe("BasicAuthLogin redirect ('from' param) open-redirect protection", () =
 
         const hiddenInput = wrapper.find<HTMLInputElement>("input[name=\"from\"]")
         expect(hiddenInput.element.value).toBe("/flows/edit/1")
+    })
+})
+
+describe("BasicAuthLogin SSO callback feedback", () => {
+    it("shows a generic failure and keeps the local password login available", () => {
+        route.query = {sso: "failed", error_description: "ProviderSecret1"}
+        const wrapper = mountLogin()
+        expect(wrapper.find('[data-test="sso-login-error"]').text()).toBe("Sign in failed")
+        expect(wrapper.text()).not.toContain("ProviderSecret1")
+        expect(wrapper.find('input[name="username"]').exists()).toBe(true)
+        expect(wrapper.find('input[name="password"]').exists()).toBe(true)
+    })
+
+    it.each([undefined, "linked", "anything"])("does not invent a failure for an unrelated status: %s", sso => {
+        route.query = sso ? {sso} : {}
+        expect(mountLogin().find('[data-test="sso-login-error"]').exists()).toBe(false)
     })
 })
 

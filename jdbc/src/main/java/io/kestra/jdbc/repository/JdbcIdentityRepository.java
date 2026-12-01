@@ -132,7 +132,7 @@ public class JdbcIdentityRepository implements IdentityRepository {
         });
     }
 
-    private static LocalUser user(Record row) {
+    static LocalUser user(Record row) {
         return new LocalUser(row.get(ID), row.get(EMAIL), row.get(NAME), row.get(SALT), row.get(HASH), row.get(VERSION),
             Boolean.TRUE.equals(row.get(OWNER)), Boolean.TRUE.equals(row.get(DISABLED)), Instant.ofEpochMilli(row.get(CREATED)),
             LocalRole.valueOf(row.get(ROLE)), namespaces(row.get(NAMESPACES)));

@@ -36,6 +36,11 @@
 
                     <VersionMenuItem />
 
+                    <KsDropdownItem v-if="canManageSso(authStore.identity, miscStore.configs)" command="sso" data-test="sso-menu-item">
+                        <KsIcon size="sm"><AccountGroupOutline /></KsIcon>
+                        {{ $t("mcp.oauth_provider") }}
+                    </KsDropdownItem>
+
                     <KsDropdownItem v-if="canChangePassword" command="changePassword" data-test="change-password-menu-item">
                         <KsIcon size="sm">
                             <LockReset />
@@ -73,6 +78,7 @@
     import {useMiscStore} from "override/stores/misc"
     import {useAuthStore} from "override/stores/auth"
     import ChangePasswordDialog from "../../../components/basicauth/ChangePasswordDialog.vue"
+    import {canManageSso} from "../../../components/identity/oidc"
 
     const SLACK_URL = "https://kestra.io/slack?utm_source=app&utm_medium=referral&utm_campaign=top-auth"
 
@@ -99,6 +105,8 @@
             window.open(SLACK_URL, "_blank", "noopener")
         } else if (command === "changePassword") {
             changePasswordVisible.value = true
+        } else if (command === "sso") {
+            router.push({name: "identity/providers"})
         } else if (command === "identity") {
             router.push({name: "identity/users"})
         } else if (command === "logout") {

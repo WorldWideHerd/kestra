@@ -42,6 +42,7 @@ public class IdentityAuthorizationFilter implements Ordered {
             String controller = method.getDeclaringType().getSimpleName();
             String name = method.getMethodName();
             if (method.hasAnnotation(IdentityPermission.class) || controller.equals("IdentityController") && IDENTITY_SELF_METHODS.contains(name) ||
+                controller.equals("OidcController") && Set.of("link", "unlink", "identities").contains(name) ||
                 controller.equals("McpToolController") && MCP_TRANSPORT_METHODS.contains(name)) {
                 return;
             }

@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.reactivestreams.Publisher;
 
 import io.kestra.webserver.annotation.AnonymousAccess;
+import io.kestra.webserver.controllers.api.OidcController;
 import io.kestra.webserver.services.BasicAuthService;
 import io.kestra.webserver.services.identity.IdentityService;
 import io.kestra.webserver.utils.RequestUtils;
@@ -102,7 +103,7 @@ public class AuthenticationFilter implements HttpServerFilter {
                 boolean mcpAuthHandled = request.getAttribute(McpServerAuthenticationFilter.MCP_AUTH_HANDLED, Boolean.class)
                     .orElse(false);
 
-                if (isConfigEndpoint || isOpenUrl || isManagementEndpoint(request) || mcpAuthHandled) {
+                if (isConfigEndpoint || isOpenUrl || isManagementEndpoint(request) || mcpAuthHandled || identityService.isPresent() && isOidcAnonymousRoute(request)) {
                     return chain.proceed(request);
                 }
 
@@ -157,5 +158,11 @@ public class AuthenticationFilter implements HttpServerFilter {
             return method.getAnnotation(AnonymousAccess.class) != null;
         }
         return false;
+    }
+
+    private boolean isOidcAnonymousRoute(HttpRequest<?> request) {
+        return RouteMatchUtils.findRouteMatch(request).filter(route -> route instanceof MethodBasedRouteMatch<?, ?>)
+            .map(route -> (MethodBasedRouteMatch<?, ?>) route)
+            .map(method -> OidcController.class.equals(method.getDeclaringType()) && method.hasAnnotation(AnonymousAccess.class)).orElse(false);
     }
 }

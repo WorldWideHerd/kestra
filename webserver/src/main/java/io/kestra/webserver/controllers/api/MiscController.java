@@ -28,6 +28,7 @@ import io.kestra.webserver.configuration.CookiesConfiguration;
 import io.kestra.webserver.services.BasicAuthCredentials;
 import io.kestra.webserver.services.BasicAuthService;
 import io.kestra.webserver.services.identity.IdentityService;
+import io.kestra.webserver.services.identity.oidc.OidcService;
 import io.kestra.webserver.services.ai.AiServiceManager;
 
 import io.micronaut.context.ApplicationContext;
@@ -84,6 +85,9 @@ public class MiscController {
 
     @Inject
     Optional<IdentityService> identityService = Optional.empty();
+
+    @Inject
+    Optional<OidcService> oidcService = Optional.empty();
 
     @Inject
     Optional<io.kestra.core.audit.AuditService> auditService = Optional.empty();
@@ -178,6 +182,7 @@ public class MiscController {
             .isBasicAuthManagedByConfig(identityService.isEmpty() && basicAuthService.map(BasicAuthService::isManagedByConfig).orElse(false))
             .identityEnabled(identityService.isPresent())
             .auditEnabled(auditService.isPresent())
+            .oidcEnabled(oidcService.isPresent())
             .systemNamespace(systemFlowsConfiguration.namespace())
             .hiddenLabelsPrefixes(hiddenLabelsPrefixes)
             .url(kestraUrl)
@@ -205,7 +210,7 @@ public class MiscController {
         description = "Public endpoint available to unauthenticated users; exposes only what the login/setup UI needs."
     )
     public LoginConfiguration getLoginConfiguration() {
-        return new LoginConfiguration(isBasicAuthInitialized());
+        return new LoginConfiguration(isBasicAuthInitialized(), oidcService.map(OidcService::providers).orElse(List.of()));
     }
 
     private boolean isBasicAuthInitialized() {
@@ -433,6 +438,9 @@ public class MiscController {
 
         @JsonInclude
         Boolean auditEnabled;
+
+        @JsonInclude
+        Boolean oidcEnabled;
     }
 
     @Value
@@ -459,6 +467,9 @@ public class MiscController {
     /**
      * Minimal configuration exposed to unauthenticated callers for the login/setup UI.
      */
-    public record LoginConfiguration(@JsonInclude Boolean isBasicAuthInitialized) {
+    public record LoginConfiguration(@JsonInclude Boolean isBasicAuthInitialized, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<OidcService.Provider> ssoProviders) {
+        public LoginConfiguration(Boolean initialized) {
+            this(initialized, List.of());
+        }
     }
 }

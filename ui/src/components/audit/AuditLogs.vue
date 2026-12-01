@@ -85,7 +85,7 @@
     const data = ref<{results: AuditEvent[], total: number}>({results: [], total: 0})
     const choices = {
         category: ["AUTHENTICATION", "ACCOUNT", "ACCESS", "OPERATION", "RESOURCE"],
-        action: ["LOGIN", "LOGOUT", "CREATE", "UPDATE", "DELETE", "PASSWORD_CHANGE", "EXECUTE", "REQUEST"],
+        action: ["LOGIN", "LOGOUT", "CREATE", "UPDATE", "DELETE", "PASSWORD_CHANGE", "EXECUTE", "REQUEST", "IDENTITY_LINK", "IDENTITY_UNLINK"],
         resource: ["ACCOUNT", "FLOW", "EXECUTION", "NAMESPACE_FILE", "KV", "TRIGGER", "MCP_SERVER", "PLATFORM_TOOL", "PLUGIN", "AUDIT_LOG", "OTHER"],
         outcome: ["SUCCESS", "FAILURE", "DENIED", "ACCEPTED", "REPORTED"],
     }

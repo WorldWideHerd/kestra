@@ -52,6 +52,8 @@
                 {{ $t("setup.troubleshooting") }}
             </KsButton>
         </KsForm>
+        <KsAlert v-if="route.query.sso === 'failed'" type="error" :closable="false" :title="$t('sign in failed')" data-test="sso-login-error" />
+        <SsoLoginButtons :from="redirectPath" />
     </div>
 </template>
 
@@ -77,6 +79,7 @@
     import {identifyPosthogUser} from "../../utils/posthog"
     import {storageKeys} from "../../utils/constants"
     import {loginRedirectHint} from "../../utils/loginRedirectHint"
+    import SsoLoginButtons from "../identity/SsoLoginButtons.vue"
 
     interface Credentials {
         username: string

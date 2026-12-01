@@ -18,7 +18,7 @@ When an existing Basic Authentication account is present, its salted password ha
 
 Sign in with the owner's existing email/password and select **IAM** in the sidebar or Kestra account menu to create accounts, reset their passwords, or disable them. The owner cannot be disabled through this API. Each account can change its own password from the account menu by supplying its current password. Passwords require 8–256 characters, including uppercase and lowercase letters and a digit.
 
-Administrators can create, reset, and disable Editor and Viewer accounts. Only the protected owner can assign or manage other Administrators. The owner cannot be disabled, demoted, or reset through account administration. This mode does not implement SSO, email verification, invitations, self-registration, or email password recovery. There is no unauthenticated owner password reset endpoint.
+Administrators can create, reset, and disable Editor and Viewer accounts. Only the protected owner can assign or manage other Administrators. The owner cannot be disabled, demoted, or reset through account administration. Optional [OIDC SSO](OIDC_SSO.md) lets pre-provisioned non-owner accounts explicitly link an identity provider while retaining local passwords and permissions. Email verification, invitations, self-registration, and email password recovery are not implemented. There is no unauthenticated owner password reset endpoint.
 
 ## Roles and namespace grants
 

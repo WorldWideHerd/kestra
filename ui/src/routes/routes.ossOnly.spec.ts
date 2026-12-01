@@ -42,7 +42,7 @@ describe("routes ossOnly marker", () => {
 
         // Then
         // Flagging a route removes it from EE, so any addition should surface in this diff.
-        expect(ossOnlyNames.toSorted()).toEqual(["identity/users", "setup", "admin/auditlogs/list", ...DEMO_PAGES].toSorted())
+        expect(ossOnlyNames.toSorted()).toEqual(["identity/providers", "identity/users", "setup", "admin/auditlogs/list", ...DEMO_PAGES].toSorted())
     })
 
     it("keeps the conditional local audit page exclusive to OSS", () => {

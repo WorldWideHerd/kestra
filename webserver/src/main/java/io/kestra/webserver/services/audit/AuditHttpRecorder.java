@@ -57,6 +57,7 @@ public class AuditHttpRecorder {
         if (!denied && !MUTATIONS.contains(request.getMethod())) return;
         String controller = method == null ? "unmatched" : method.getDeclaringType().getSimpleName();
         String name = method == null ? "request" : method.getMethodName();
+        if (controller.equals("OidcController") && name.equals("callback")) return;
         boolean authentication = controller.equals("MiscController") && Set.of("login", "logout").contains(name);
         boolean readOnly = method != null && method.hasAnnotation(IdentityPermission.class) &&
             IdentityPermission.Action.READ == method.enumValue(IdentityPermission.class, "action", IdentityPermission.Action.class).orElse(IdentityPermission.Action.READ);
@@ -92,7 +93,7 @@ public class AuditHttpRecorder {
 
     private static AuditEvent.Resource resource(String controller) {
         return switch (controller) {
-            case "IdentityController", "MiscController" -> AuditEvent.Resource.ACCOUNT;
+            case "IdentityController", "MiscController", "OidcController" -> AuditEvent.Resource.ACCOUNT;
             case "FlowController", "ConcurrencyLimitController" -> AuditEvent.Resource.FLOW;
             case "ExecutionController", "LogController", "MetricController", "OutputController", "SearchableDataController" -> AuditEvent.Resource.EXECUTION;
             case "NamespaceFileController" -> AuditEvent.Resource.NAMESPACE_FILE;
