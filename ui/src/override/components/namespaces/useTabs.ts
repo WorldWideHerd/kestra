@@ -25,7 +25,7 @@ export function useTabs() {
     const route = useRoute()
     const {t} = useI18n({useScope: "global"})
 
-    const namespace = route.params?.id as string
+    const namespace = computed(() => route.params?.id as string)
     const {tabs: baseTabs} = useHelpers()
     const misc = useMiscStore()
 
@@ -66,7 +66,7 @@ export function useTabs() {
                 name: "kv",
                 title: t("kv.name"),
                 component: KVTable,
-                props: {namespace},
+                props: {namespace: namespace.value},
                 fullContainer: true,
             },
             {

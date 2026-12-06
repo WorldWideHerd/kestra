@@ -11,6 +11,9 @@ import java.util.stream.Stream;
 import io.kestra.core.audit.*;
 import io.kestra.core.identity.*;
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.executions.Execution;
+import io.kestra.core.models.flows.State;
+import io.kestra.core.repositories.ExecutionRepositoryInterface;
 import io.kestra.core.utils.Hashing;
 import io.kestra.core.utils.IdUtils;
 import io.kestra.webserver.controllers.api.ServiceAccountController.*;
@@ -50,6 +53,7 @@ class ServiceAccountControllerTest {
     @Inject IdentityService identity;
     @Inject ServiceAccountRepository repository;
     @Inject AuditRepository audit;
+    @Inject ExecutionRepositoryInterface executions;
     private String administrator;
     private String namespace;
     private LocalServiceAccount account;
@@ -184,6 +188,40 @@ class ServiceAccountControllerTest {
         assertThat(events).contains(account.id(), issued.metadata().id(), "credentialId").doesNotContain("no-leak", issued.token());
     }
 
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void shouldApplyTokenWriteScopeToTheUpstreamResumePermissionCheck(boolean write) {
+        String allowed = namespace + ".production";
+        var target = pausedExecution(allowed);
+        var outside = pausedExecution(namespace + ".sibling");
+        var issued = issue(account, write ? Set.of(ApiTokenScope.READ, ApiTokenScope.WRITE) : Set.of(ApiTokenScope.READ), List.of(allowed));
+        var request = GET("/api/v1/main/executions/" + target.getId() + "/actions/resume/allowed").bearerAuth(issued.token());
+        if (write) assertThat(client.toBlocking().retrieve(request, Map.class)).containsEntry("allowed", true);
+        else status(request, 403);
+        status(GET("/api/v1/main/executions/" + outside.getId() + "/actions/resume/allowed").bearerAuth(issued.token()), 404);
+        assertThat(executions.findById("main", target.getId()).orElseThrow().getState().getCurrent()).isEqualTo(State.Type.PAUSED);
+    }
+
+    @ParameterizedTest @EnumSource(LocalRole.class)
+    void shouldApplyLocalRolesToTheUpstreamResumePermissionCheck(LocalRole role) {
+        var user = identity.createUser(users.findById(IdentityService.OWNER_ID).orElseThrow(), IdUtils.create() + "@test.example", "Resume member",
+            "ValidPassword1", role, List.of(namespace));
+        String credential = session(user);
+        var own = pausedExecution(namespace + ".child");
+        var outside = pausedExecution("other." + namespace);
+        var request = GET("/api/v1/main/executions/" + own.getId() + "/actions/resume/allowed").bearerAuth(credential);
+        if (role == LocalRole.VIEWER) status(request, 403);
+        else assertThat(client.toBlocking().retrieve(request, Map.class)).containsEntry("allowed", true);
+        status(GET("/api/v1/main/executions/" + outside.getId() + "/actions/resume/allowed").bearerAuth(credential), role == LocalRole.ADMIN ? 200 : 404);
+    }
+
+    @Test void shouldRequireAuthenticationAndKeepMissingResumeTargetsAsNotFound() {
+        var target = pausedExecution(namespace);
+        status(GET("/api/v1/main/executions/" + target.getId() + "/actions/resume/allowed"), 401);
+        status(GET("/api/v1/main/executions/" + IdUtils.create() + "/actions/resume/allowed").bearerAuth(administrator), 404);
+        var token = issue(account, Set.of(ApiTokenScope.READ, ApiTokenScope.WRITE), List.of(namespace));
+        status(GET("/api/v1/main/executions/" + IdUtils.create() + "/actions/resume/allowed").bearerAuth(token.token()), 404);
+    }
+
     static Stream<Arguments> deniedTokenOperations() {
         return Stream.of("tokens", "issue", "rotate", "revoke").flatMap(operation ->
             Stream.of("anonymous", "VIEWER", "EDITOR", "machine").map(actor -> Arguments.of(operation, actor)));
@@ -307,6 +345,11 @@ class ServiceAccountControllerTest {
     }
 
     private CreateToken input(Set<ApiTokenScope> scopes, List<String> grants) { return new CreateToken("CI token", scopes, grants, Instant.now().plusSeconds(3600)); }
+
+    private Execution pausedExecution(String executionNamespace) {
+        return executions.save(Execution.builder().id(IdUtils.create()).tenantId("main").namespace(executionNamespace)
+            .flowId("resume_permission").flowRevision(1).state(new State(State.Type.PAUSED)).build());
+    }
 
     private MutableHttpRequest<?> tokenRequest(String operation, String tokenId) {
         String path = BASE + "/" + account.id() + "/api-tokens";

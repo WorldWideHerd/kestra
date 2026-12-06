@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import javax.annotation.CheckReturnValue;
@@ -45,6 +46,7 @@ import io.kestra.core.exceptions.InternalException;
 import io.kestra.core.executor.command.*;
 import io.kestra.core.metrics.MetricRegistry;
 import io.kestra.core.models.Label;
+import io.kestra.core.models.AccessScope;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.QueryFilter.Resource;
 import io.kestra.core.models.executions.*;
@@ -71,6 +73,7 @@ import io.kestra.core.repositories.ExecutionRepositoryInterface;
 import io.kestra.core.repositories.ExecutionRepositoryInterface.DateFilter;
 import io.kestra.core.repositories.ExecutionStatisticsRepositoryInterface;
 import io.kestra.core.repositories.FlowRepositoryInterface;
+import io.kestra.core.repositories.NamespaceAccessControl;
 import io.kestra.core.runners.*;
 import io.kestra.core.runners.configuration.LocalFilesConfiguration;
 import io.kestra.core.serializers.FileSerde;
@@ -195,6 +198,9 @@ public class ExecutionController {
 
     @Inject
     private FlowService flowService;
+
+    @Inject
+    private NamespaceAccessControl namespaceAccessControl;
 
     @Inject
     private ExecutionReplayService executionReplayService;
@@ -1936,6 +1942,20 @@ public class ExecutionController {
         });
     }
 
+    public record ApiResumeAllowed(@Schema(description = "Whether the current user may resume the paused execution") boolean allowed) {
+    }
+
+    @ExecuteOn(TaskExecutors.IO)
+    @Get(uri = "/{executionId}/actions/resume/allowed")
+    @Operation(tags = { "Executions" }, summary = "Tell whether the current user may resume a paused execution")
+    @ApiResponse(responseCode = "200", description = "On success")
+    @ApiResponse(responseCode = "404", description = "if the execution does not exist")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
+    public ApiResumeAllowed isResumeAllowed(@Parameter(description = "The execution id") @PathVariable String executionId) {
+        executionService.getExecution(tenantService.resolveTenant(), executionId, true);
+        return new ApiResumeAllowed(true);
+    }
+
     protected Mono<HttpResponse<?>> resumeFoundExecution(MultipartBody inputs, Execution execution, Flow flow) {
         try {
             if (executionService.isPausedOnApproval(execution, flow)) {
@@ -1984,7 +2004,7 @@ public class ExecutionController {
 
         return awaitBlockingAction(
             execution.getTenantId(), execution.getId(), "Cancel approval", actorResolver.resolve(),
-            (operationId, actor) -> executionCommandQueue.emit(Resume.cancelApproval(execution, taskRunId, resumed, false).withOperationId(operationId))
+            (operationId, actor) -> executionCommandQueue.emit(Resume.cancelApproval(execution, taskRunId, resumed, false).withOperationId(operationId).withActor(actor))
         ).map(r -> (HttpResponse<?>) r);
     }
 
@@ -3089,6 +3109,7 @@ public class ExecutionController {
         @Parameter(description = "If true, list only destination dependencies, otherwise list also source dependencies") @QueryValue(defaultValue = "false") boolean destinationOnly,
         @Parameter(description = "If true, expand all dependencies recursively") @QueryValue(defaultValue = "false") boolean expandAll) {
         String subscriberId = UUID.randomUUID().toString();
+        AccessScope visibleNamespaces = namespaceAccessControl.namespaceScope(Resource.EXECUTION);
 
         AtomicReference<String> followedCorrelationId = new AtomicReference<>();
 
@@ -3107,7 +3128,10 @@ public class ExecutionController {
                     flowTopologyStream,
                     (flowNode -> flowNode)
                 );
-                List<FlowNode> dependencies = new ArrayList<>(graph.getNodes()); // we need a modifiable collection
+                // we need a modifiable collection
+                List<FlowNode> dependencies = graph.getNodes().stream()
+                    .filter(node -> visibleNamespaces.allows(node.getNamespace()))
+                    .collect(Collectors.toCollection(ArrayList::new));
 
                 // precompute flows for all nodes
                 Map<String, Flow> flows = new HashMap<>();
