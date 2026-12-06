@@ -11,6 +11,9 @@ import {
 import DemoNamespace from "../../../components/demo/Namespace.vue"
 
 import KVTable from "../../../components/kv/KVTable.vue"
+import ManagedSecrets from "../../../components/secrets/ManagedSecrets.vue"
+import {managedSecretsEnabled} from "../../../components/secrets/managedSecrets"
+import {useMiscStore} from "override/stores/misc"
 
 const lockedProps = (tab: string) => ({
     locked: true,
@@ -24,6 +27,7 @@ export function useTabs() {
 
     const namespace = route.params?.id as string
     const {tabs: baseTabs} = useHelpers()
+    const misc = useMiscStore()
 
     const tabs = computed<Tab[]>(() => {
         const merged: Tab[] = [
@@ -34,7 +38,7 @@ export function useTabs() {
                 title: t("edit"),
             },
             {
-                ...lockedProps("secrets"),
+                ...(managedSecretsEnabled(misc.configs) ? {component: ManagedSecrets, props: {namespace: route.params.id as string}, fullContainer: true} : lockedProps("secrets")),
                 name: "secrets",
                 title: t("secret.names"),
             },

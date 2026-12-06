@@ -24,6 +24,8 @@ import com.google.common.annotations.VisibleForTesting;
 
 import io.kestra.controller.config.GrpcChannelConfiguration;
 import io.kestra.controller.config.GrpcConfiguration;
+import io.kestra.controller.config.GrpcTlsConfiguration;
+import io.kestra.controller.grpc.ManagedSecretsServiceGrpc;
 import io.kestra.controller.config.WorkerControllersConfiguration;
 import io.kestra.controller.discovery.ControllerRegistration;
 import io.kestra.controller.discovery.ControllerRegistry;
@@ -46,7 +48,6 @@ import io.grpc.ChannelCredentials;
 import io.grpc.ConnectivityState;
 import io.grpc.EquivalentAddressGroup;
 import io.grpc.Grpc;
-import io.grpc.InsecureChannelCredentials;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.MethodDescriptor;
@@ -134,7 +135,8 @@ public class GrpcChannelManager {
         NamespaceFileMetadataServiceGrpc.getFindAllMethod(),
         NamespaceFileMetadataServiceGrpc.getFindByPathsMethod(),
         NamespaceFileMetadataServiceGrpc.getFindAllVersionsByPathsMethod(),
-        NamespaceFileMetadataServiceGrpc.getExistsByNamespaceMethod()
+        NamespaceFileMetadataServiceGrpc.getExistsByNamespaceMethod(),
+        ManagedSecretsServiceGrpc.getResolveMethod()
     );
 
     private static final AtomicBoolean STORAGE_RESOLVER_REGISTERED = new AtomicBoolean(false);
@@ -144,6 +146,7 @@ public class GrpcChannelManager {
     private final AtomicBoolean stopped = new AtomicBoolean(false);
     private final GrpcChannelConfiguration grpcChannelConfiguration;
     private final GrpcConfiguration grpcConfiguration;
+    private final GrpcTlsConfiguration tls;
     private final WorkerControllersConfiguration controllersConfig;
     private final Provider<StorageInterface> storageInterface;
 
@@ -170,15 +173,22 @@ public class GrpcChannelManager {
      * @param basicAuthClientInterceptor presents the basic authentication credentials on every call.
      *        {@code null} when {@code kestra.grpc.basic-auth.enabled} is false.
      */
-    @Inject
     public GrpcChannelManager(
         GrpcChannelConfiguration grpcChannelConfiguration,
         GrpcConfiguration grpcConfiguration,
         WorkerControllersConfiguration controllersConfig,
         Provider<StorageInterface> storageInterface,
         @Nullable BasicAuthClientInterceptor basicAuthClientInterceptor) {
+        this(grpcChannelConfiguration, grpcConfiguration, controllersConfig, storageInterface, basicAuthClientInterceptor, GrpcTlsConfiguration.disabled());
+    }
+
+    @Inject
+    public GrpcChannelManager(GrpcChannelConfiguration grpcChannelConfiguration, GrpcConfiguration grpcConfiguration,
+        WorkerControllersConfiguration controllersConfig, Provider<StorageInterface> storageInterface,
+        @Nullable BasicAuthClientInterceptor basicAuthClientInterceptor, GrpcTlsConfiguration tls) {
         this.grpcChannelConfiguration = grpcChannelConfiguration;
         this.grpcConfiguration = grpcConfiguration;
+        this.tls = tls;
         this.controllersConfig = controllersConfig;
         this.storageInterface = storageInterface;
         this.basicAuthClientInterceptor = basicAuthClientInterceptor;
@@ -323,7 +333,7 @@ public class GrpcChannelManager {
                     log.debug("Skipping expired controller registration [{}] at {}", registration.id(), entryUri);
                     continue;
                 }
-                addresses.add(new EquivalentAddressGroup(new InetSocketAddress(registration.host(), registration.port())));
+                addresses.add(StaticNameResolverProvider.endpointAddress(registration.host(), registration.port()));
             } catch (JsonProcessingException e) {
                 // Malformed JSON — drop just this entry, likely from a stale or partial writer.
                 log.warn("Skipping malformed controller registration at {}", entryUri, e);
@@ -370,12 +380,12 @@ public class GrpcChannelManager {
 
     /**
      * Creates channel credentials for gRPC communication.
-     * Returns plaintext (insecure) credentials by default. EE overrides this to add TLS support.
+     * Uses TLS when configured; subclasses may supply their own transport credentials.
      *
      * @return the channel credentials.
      */
     protected ChannelCredentials createChannelCredentials() {
-        return InsecureChannelCredentials.create();
+        return tls.channelCredentials();
     }
 
     /**

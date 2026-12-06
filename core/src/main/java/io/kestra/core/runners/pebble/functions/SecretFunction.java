@@ -66,6 +66,7 @@ public class SecretFunction implements KestraFunction {
         if (namespace == null) {
             namespace = flowNamespace;
         } else {
+            secretService.get().checkNamespaceAccess(flowNamespace, namespace);
             namespaceService.get().checkAllowedNamespace(flowTenantId, namespace, flowTenantId, flowNamespace);
         }
 

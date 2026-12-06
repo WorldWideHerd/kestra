@@ -13,7 +13,7 @@ export class Me {
         if (this.identity.disabled) return []
         const read = ["VIEW", "LIST", "EXPORT", "FOLLOW", "ACCESS_LOGS", "ACCESS_OUTPUTS", "ACCESS_FILES"]
         if (permission === "DASHBOARD") return read
-        if (!["FLOW", "EXECUTION", "TRIGGER", "NAMESPACE", "KVSTORE"].includes(permission)) return []
+        if (!["FLOW", "EXECUTION", "TRIGGER", "NAMESPACE", "KVSTORE", "SECRET"].includes(permission)) return []
         if (this.identity.role !== "EDITOR") return read
         if (permission === "NAMESPACE") return [...read, "MANAGE_FILES"]
         const imports = permission === "FLOW" && this.identity.namespaces?.includes("*") ? ["IMPORT"] : []

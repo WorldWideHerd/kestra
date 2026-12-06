@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.grpc.EquivalentAddressGroup;
+import io.grpc.Attributes;
 import io.grpc.NameResolver;
 import io.grpc.NameResolverProvider;
 
@@ -82,9 +83,17 @@ public class StaticNameResolverProvider extends NameResolverProvider {
                 } catch (NumberFormatException e) {
                     throw new IllegalArgumentException("Invalid controller endpoint port in '" + endpoint + "' from target URI: " + targetUri, e);
                 }
-                return new EquivalentAddressGroup(new InetSocketAddress(host, port));
+                return endpointAddress(host, port);
             })
             .toList();
+    }
+
+    /** Keeps TLS peer verification tied to each endpoint rather than the discovery service's logical authority. */
+    public static EquivalentAddressGroup endpointAddress(String host, int port) {
+        String hostname = host.replace("[", "").replace("]", "");
+        String authority = (hostname.contains(":") ? "[" + hostname + "]" : hostname) + ":" + port;
+        return new EquivalentAddressGroup(new InetSocketAddress(hostname, port), Attributes.newBuilder()
+            .set(EquivalentAddressGroup.ATTR_AUTHORITY_OVERRIDE, authority).build());
     }
 
     @Override

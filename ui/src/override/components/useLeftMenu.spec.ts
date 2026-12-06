@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {createPinia, setActivePinia} from "pinia"
-import {useAuthStore} from "override/stores/auth"
+import {Me, useAuthStore} from "override/stores/auth"
 import {useMiscStore} from "override/stores/misc"
 
 vi.mock("vue-i18n", () => ({
@@ -18,6 +18,15 @@ vi.mock("vue-router", () => ({
 import {useLeftMenu} from "./useLeftMenu"
 
 describe("useLeftMenu", () => {
+    it.each([true, false])("exposes scoped secrets only when the managed store is enabled (%s)", enabled => {
+        setActivePinia(createPinia())
+        const identity = {id: "user", email: "user@test", name: "User", owner: false, disabled: false, role: "EDITOR" as const, namespaces: ["company.team"], createdAt: ""}
+        useAuthStore().identity = identity
+        useAuthStore().user = new Me(identity)
+        useMiscStore().configs = Object.assign({isBasicAuthInitialized: true}, {managedSecretsEnabled: enabled})
+        const item = useLeftMenu().menu.value.flatMap(section => section.child ?? []).find(item => item.id === "secrets")
+        expect(item?.hidden).toBe(!enabled)
+    })
     beforeEach(() => {
         setActivePinia(createPinia())
     })

@@ -1,8 +1,10 @@
 package io.kestra.controller.grpc;
 
 import java.io.Closeable;
+import java.util.List;
 
 import io.grpc.BindableService;
+import io.grpc.ServerInterceptor;
 
 /**
  * gRPC service interface for worker-controller communication.
@@ -13,6 +15,11 @@ import io.grpc.BindableService;
  * Implementations must release resources (e.g., active worker streams) when {@link #close()} is called.
  */
 public interface WorkerControllerService extends BindableService, Closeable {
+
+    /** Additional interceptors protecting this service, applied to all its RPCs. */
+    default List<ServerInterceptor> interceptors() {
+        return List.of();
+    }
 
     /** {@inheritDoc} */
     @Override

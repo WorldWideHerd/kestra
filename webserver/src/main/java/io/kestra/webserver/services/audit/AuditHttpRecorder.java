@@ -69,7 +69,7 @@ public class AuditHttpRecorder {
         String resourceId = switch (resource) {
             case ACCOUNT, FLOW, MCP_SERVER -> value(variables, "id");
             case EXECUTION -> value(variables, "executionId");
-            case KV -> value(variables, "key");
+            case KV, SECRET -> value(variables, "key");
             case TRIGGER -> value(variables, "triggerId");
             default -> null;
         };
@@ -98,6 +98,7 @@ public class AuditHttpRecorder {
             case "ExecutionController", "LogController", "MetricController", "OutputController", "SearchableDataController" -> AuditEvent.Resource.EXECUTION;
             case "NamespaceFileController" -> AuditEvent.Resource.NAMESPACE_FILE;
             case "KVController" -> AuditEvent.Resource.KV;
+            case "SecretController", "ManagedSecretController", "NamespaceSecretController" -> AuditEvent.Resource.SECRET;
             case "TriggerController" -> AuditEvent.Resource.TRIGGER;
             case "McpServerController", "McpToolController" -> AuditEvent.Resource.MCP_SERVER;
             case "PluginController" -> AuditEvent.Resource.PLUGIN;

@@ -45,6 +45,10 @@ public class EncryptionService {
      * @see #encrypt(String, String)
      */
     public static byte[] encrypt(String key, byte[] plainText) throws GeneralSecurityException {
+        return encrypt(key, plainText, null);
+    }
+
+    public static byte[] encrypt(String key, byte[] plainText, byte[] associatedData) throws GeneralSecurityException {
         if (plainText == null) {
             return plainText;
         }
@@ -55,6 +59,7 @@ public class EncryptionService {
         byte[] iv = generateIv();
         GCMParameterSpec ivParameter = new GCMParameterSpec(AUTH_TAG_LENGTH, iv);
         cipher.init(Cipher.ENCRYPT_MODE, secretKey, ivParameter);
+        if (associatedData != null) cipher.updateAAD(associatedData);
         byte[] encrypted = cipher.doFinal(plainText);
         return Bytes.concat(iv, encrypted);
     }
@@ -86,6 +91,10 @@ public class EncryptionService {
      * @see #decrypt(String, String)
      */
     public static byte[] decrypt(String key, byte[] cipherText) throws GeneralSecurityException {
+        return decrypt(key, cipherText, null);
+    }
+
+    public static byte[] decrypt(String key, byte[] cipherText, byte[] associatedData) throws GeneralSecurityException {
         if (cipherText == null) {
             return cipherText;
         }
@@ -97,6 +106,7 @@ public class EncryptionService {
         Cipher cipher = Cipher.getInstance(CIPHER_ALGORITHM);
         GCMParameterSpec ivParameter = new GCMParameterSpec(AUTH_TAG_LENGTH, iv);
         cipher.init(Cipher.DECRYPT_MODE, secretKey, ivParameter);
+        if (associatedData != null) cipher.updateAAD(associatedData);
         return cipher.doFinal(encrypted);
     }
 

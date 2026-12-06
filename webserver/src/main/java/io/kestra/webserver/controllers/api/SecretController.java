@@ -2,6 +2,7 @@ package io.kestra.webserver.controllers.api;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 import io.kestra.core.models.QueryFilter;
 import io.kestra.core.models.QueryFilter.Resource;
@@ -12,6 +13,8 @@ import io.kestra.webserver.models.api.Pagination;
 import io.kestra.webserver.models.api.secret.ApiSecretListResponse;
 import io.kestra.webserver.models.api.secret.ApiSecretMeta;
 import io.kestra.webserver.services.SecretListingService;
+import io.kestra.webserver.services.ManagedSecretService;
+import io.kestra.webserver.services.identity.IdentityPermission;
 
 import io.micronaut.data.model.Pageable;
 import io.micronaut.http.HttpResponse;
@@ -33,6 +36,9 @@ public class SecretController<META extends ApiSecretMeta> {
     @Inject
     protected SecretListingService<String> secretListingService;
 
+    @Inject
+    protected Optional<ManagedSecretService> managedSecrets = Optional.empty();
+
     protected String sortMapper(String key) {
         if (key != null && key.equals("key")) {
             return "name";
@@ -41,6 +47,7 @@ public class SecretController<META extends ApiSecretMeta> {
     }
 
     @Get
+    @IdentityPermission(value = IdentityPermission.Scope.QUERY)
     @ExecuteOn(TaskExecutors.IO)
     @Operation(tags = { "Secrets" }, summary = "Search secrets of all namespaces")
     public HttpResponse<ApiSecretListResponse<META>> listSecrets(
@@ -49,6 +56,13 @@ public class SecretController<META extends ApiSecretMeta> {
         final String tenantId = this.tenantService.resolveTenant();
 
         Pageable pageable = paging.toPageable(this::sortMapper);
+
+        if (managedSecrets.isPresent()) {
+            var items = managedSecrets.get().search(tenantId, filters, paging.page(), paging.size());
+            //noinspection unchecked
+            return HttpResponse.ok((ApiSecretListResponse<META>) new ApiSecretListResponse<>(false, items.stream().map(ApiSecretMeta::new).toList(), items.getTotal()))
+                .header("Cache-Control", "no-store");
+        }
 
         ArrayListTotal<String> items = secretListingService.list(pageable, tenantId, filters);
         //noinspection unchecked

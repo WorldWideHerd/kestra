@@ -1,68 +1,74 @@
 <template>
-    <Navbar :title="routeInfo.title">
-        <template #actions v-if="secretsEnabled">
-            <ul>
-                <li>
-                    <KsButton :icon="Plus" type="primary" @click="addSecretModalVisible = true">
-                        {{ $t('secret.add') }}
-                    </KsButton>
-                </li>
-            </ul>
-        </template>
-    </Navbar>
-    <section :class="secretsEnabled === undefined ? 'secrets-oss-layout fill-height container' : 'full-container'">
-        <div v-if="secretsEnabled === undefined" class="secrets-oss-content">
-            <div class="oss-secrets-block">
-                <SecretsTable
-                    v-if="hasData !== false"
-                    v-show="hasData === true"
-                    :filterable="false"
-                    keyOnly
-                    :namespace="systemNamespace"
-                    :addSecretModalVisible="addSecretModalVisible"
-                    @update:add-secret-modal-visible="addSecretModalVisible = $event"
-                    @has-data="hasData = $event"
-                />
-                <div v-if="hasData === false" class="oss-secrets-hint">
-                    <h6 class="oss-secrets-hint-title">
-                        {{ $t('demos.secrets.add_env.intro') }}
-                    </h6>
-                    <ul class="oss-secrets-hint-list">
-                        <li v-html="$t('demos.secrets.add_env.first')" />
-                        <li v-html="$t('demos.secrets.add_env.second')" />
-                        <li v-html="$t('demos.secrets.add_env.third')" />
-                    </ul>
-                </div>
-            </div>
-            <div class="secrets-divider" />
-            <Empty type="secrets" demoCta :title="$t('demos.secrets.title')">
-                <template #description>
-                    {{ $t('demos.secrets.message') }}
-                </template>
-            </Empty>
-        </div>
-        <SecretsTable
-            v-else
-            filterable
-            :addSecretModalVisible="addSecretModalVisible"
-            :namespace="props.namespace"
-            @update:add-secret-modal-visible="addSecretModalVisible = $event"
-        >
-            <template #empty>
-                <Empty type="secrets">
-                    <template v-if="secretsEnabled" #button>
+    <Navbar v-if="managedEnabled" :title="routeInfo.title" />
+    <ManagedSecrets v-if="managedEnabled" :namespace="props.namespace" />
+    <template v-else>
+        <Navbar :title="routeInfo.title">
+            <template #actions v-if="secretsEnabled">
+                <ul>
+                    <li>
                         <KsButton :icon="Plus" type="primary" @click="addSecretModalVisible = true">
                             {{ $t('secret.add') }}
                         </KsButton>
+                    </li>
+                </ul>
+            </template>
+        </Navbar>
+        <section :class="secretsEnabled === undefined ? 'secrets-oss-layout fill-height container' : 'full-container'">
+            <div v-if="secretsEnabled === undefined" class="secrets-oss-content">
+                <div class="oss-secrets-block">
+                    <SecretsTable
+                        v-if="hasData !== false"
+                        v-show="hasData === true"
+                        :filterable="false"
+                        keyOnly
+                        :namespace="systemNamespace"
+                        :addSecretModalVisible="addSecretModalVisible"
+                        @update:add-secret-modal-visible="addSecretModalVisible = $event"
+                        @has-data="hasData = $event"
+                    />
+                    <div v-if="hasData === false" class="oss-secrets-hint">
+                        <h6 class="oss-secrets-hint-title">
+                            {{ $t('demos.secrets.add_env.intro') }}
+                        </h6>
+                        <ul class="oss-secrets-hint-list">
+                            <li v-html="$t('demos.secrets.add_env.first')" />
+                            <li v-html="$t('demos.secrets.add_env.second')" />
+                            <li v-html="$t('demos.secrets.add_env.third')" />
+                        </ul>
+                    </div>
+                </div>
+                <div class="secrets-divider" />
+                <Empty type="secrets" demoCta :title="$t('demos.secrets.title')">
+                    <template #description>
+                        {{ $t('demos.secrets.message') }}
                     </template>
                 </Empty>
-            </template>
-        </SecretsTable>
-    </section>
+            </div>
+            <SecretsTable
+                v-else
+                filterable
+                :addSecretModalVisible="addSecretModalVisible"
+                :namespace="props.namespace"
+                @update:add-secret-modal-visible="addSecretModalVisible = $event"
+            >
+                <template #empty>
+                    <Empty type="secrets">
+                        <template v-if="secretsEnabled" #button>
+                            <KsButton :icon="Plus" type="primary" @click="addSecretModalVisible = true">
+                                {{ $t('secret.add') }}
+                            </KsButton>
+                        </template>
+                    </Empty>
+                </template>
+            </SecretsTable>
+        </section>
+    </template>
 </template>
 
 <script setup lang="ts">
     import SecretsTable from "./SecretsTable.vue"
+    import ManagedSecrets from "./ManagedSecrets.vue"
+    import {managedSecretsEnabled} from "./managedSecrets"
     import Plus from "vue-material-design-icons/Plus.vue"
     import Navbar from "../layout/TopNavBar.vue"
     import Empty from "../layout/empty/Empty.vue"
@@ -77,6 +83,7 @@
     useRestoreUrl()
 
     const miscStore = useMiscStore()
+    const managedEnabled = computed(() => managedSecretsEnabled(miscStore.configs))
     const systemNamespace = useSystemNamespace()
 
     // secretsEnabled is an EE-only field: it isn't part of the OSS OpenAPI spec, so it's not on

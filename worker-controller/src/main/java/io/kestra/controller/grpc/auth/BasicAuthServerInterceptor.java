@@ -76,7 +76,7 @@ public class BasicAuthServerInterceptor implements ServerInterceptor {
         };
     }
 
-    private boolean isAuthenticated(final Metadata headers) {
+    boolean isAuthenticated(final Metadata headers) {
         String authorization = headers.get(AUTHORIZATION_METADATA_KEY);
         if (authorization == null || !authorization.startsWith(BASIC_PREFIX)) {
             return false;

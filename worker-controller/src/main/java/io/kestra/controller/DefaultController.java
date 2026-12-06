@@ -19,6 +19,7 @@ import com.google.common.annotations.VisibleForTesting;
 
 import io.kestra.controller.config.ControllerConfiguration;
 import io.kestra.controller.config.GrpcConfiguration;
+import io.kestra.controller.config.GrpcTlsConfiguration;
 import io.kestra.controller.grpc.InternalCallServerInterceptor;
 import io.kestra.controller.grpc.WorkerControllerService;
 import io.kestra.controller.grpc.auth.BasicAuthServerInterceptor;
@@ -35,11 +36,11 @@ import io.kestra.core.worker.Controller;
 import io.kestra.core.worker.StickyWorkerRouting;
 
 import io.grpc.Grpc;
-import io.grpc.InsecureServerCredentials;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.grpc.ServerCredentials;
 import io.grpc.ServerServiceDefinition;
+import io.grpc.ServerInterceptors;
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus;
 import io.grpc.protobuf.services.HealthStatusManager;
 import io.grpc.protobuf.services.ProtoReflectionServiceV1;
@@ -82,6 +83,7 @@ public class DefaultController extends AbstractService implements Controller {
     protected final ControllerConfiguration controllerConfiguration;
 
     protected final GrpcConfiguration grpcConfiguration;
+    private final GrpcTlsConfiguration tls;
 
     protected final MetricRegistry metricRegistry;
 
@@ -93,7 +95,6 @@ public class DefaultController extends AbstractService implements Controller {
     @Nullable
     private final StickyJobVNodeSubscriber stickyJobVNodeSubscriber;
 
-    @Inject
     public DefaultController(
         List<WorkerControllerService> workerControllerServices,
         GrpcConfiguration grpcConfiguration,
@@ -103,8 +104,18 @@ public class DefaultController extends AbstractService implements Controller {
         @Nullable BasicAuthServerInterceptor basicAuthServerInterceptor,
         WorkerJobDispatcher workerJobDispatcher,
         @Nullable StickyJobVNodeSubscriber stickyJobVNodeSubscriber) {
+        this(workerControllerServices, grpcConfiguration, controllerConfiguration, metricRegistry, eventPublisher,
+            basicAuthServerInterceptor, workerJobDispatcher, stickyJobVNodeSubscriber, GrpcTlsConfiguration.disabled());
+    }
+
+    @Inject
+    public DefaultController(List<WorkerControllerService> workerControllerServices, GrpcConfiguration grpcConfiguration,
+        ControllerConfiguration controllerConfiguration, MetricRegistry metricRegistry, ApplicationEventPublisher<ServiceStateChangeEvent> eventPublisher,
+        @Nullable BasicAuthServerInterceptor basicAuthServerInterceptor, WorkerJobDispatcher workerJobDispatcher,
+        @Nullable StickyJobVNodeSubscriber stickyJobVNodeSubscriber, GrpcTlsConfiguration tls) {
         super(ServiceType.CONTROLLER, eventPublisher);
         this.grpcConfiguration = grpcConfiguration;
+        this.tls = tls;
         this.workerControllerServices = workerControllerServices;
         this.controllerConfiguration = controllerConfiguration;
         this.metricRegistry = metricRegistry;
@@ -183,12 +194,12 @@ public class DefaultController extends AbstractService implements Controller {
 
     /**
      * Creates server credentials for the gRPC server.
-     * Returns plaintext (insecure) credentials by default. EE overrides this to add TLS support.
+     * Uses TLS when configured; subclasses may supply their own transport credentials.
      *
      * @return the server credentials.
      */
     protected ServerCredentials createServerCredentials() {
-        return InsecureServerCredentials.create();
+        return tls.serverCredentials();
     }
 
     protected ServerBuilder<?> buildServer(int port) {
@@ -223,7 +234,7 @@ public class DefaultController extends AbstractService implements Controller {
 
         List<String> serviceNames = new ArrayList<>(workerControllerServices.size());
         for (WorkerControllerService service : workerControllerServices) {
-            ServerServiceDefinition definition = service.bindService();
+            ServerServiceDefinition definition = ServerInterceptors.intercept(service.bindService(), service.interceptors());
             serviceNames.add(definition.getServiceDescriptor().getName());
             serverBuilder = serverBuilder.addService(definition);
         }

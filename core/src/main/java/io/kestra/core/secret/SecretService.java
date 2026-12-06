@@ -3,11 +3,15 @@ package io.kestra.core.secret;
 import java.io.IOException;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.inject.Singleton;
+import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -20,6 +24,25 @@ public class SecretService {
     private static final String SECRET_PREFIX = "SECRET_";
 
     private Map<String, String> decodedSecrets;
+    private final Optional<ManagedSecretResolver> managed;
+    private final Optional<ManagedSecretConfiguration> managedConfiguration;
+
+    public SecretService() {
+        this(Optional.empty(), Optional.empty());
+    }
+
+    @Inject
+    public SecretService(Optional<ManagedSecretResolver> managed, Optional<ManagedSecretConfiguration> managedConfiguration) {
+        this.managed = managed;
+        this.managedConfiguration = managedConfiguration;
+        if (managedConfiguration.isPresent() && managed.isEmpty()) throw new IllegalStateException("Managed secrets require a configured secret resolver and a supported persistent repository.");
+    }
+
+    public void checkNamespaceAccess(String flowNamespace, String namespace) {
+        if (managedConfiguration.isPresent() && !managedConfiguration.get().namespaces(flowNamespace).contains(namespace)) {
+            throw new SecretException("Managed secrets can only be read from the flow namespace or an inherited namespace.");
+        }
+    }
 
     @PostConstruct
     private void postConstruct() {
@@ -32,21 +55,25 @@ public class SecretService {
             {
                 try {
                     String value = entry.getValue().replaceAll("\\R", "");
-                    consumer.accept(Map.entry(entry.getKey(), new String(Base64.getDecoder().decode(value))));
+                    consumer.accept(Map.entry(entry.getKey(), new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8)));
                 } catch (Exception e) {
                     log.error("Could not decode secret '{}', make sure it is Base64-encoded: {}", entry.getKey(), e.getMessage());
                 }
             })
             .collect(
                 Collectors.toMap(
-                    entry -> entry.getKey().substring(SECRET_PREFIX.length()).toUpperCase(),
+                    entry -> entry.getKey().substring(SECRET_PREFIX.length()).toUpperCase(Locale.ROOT),
                     Map.Entry::getValue
                 )
             );
     }
 
     public String findSecret(String tenantId, String namespace, String key) throws SecretNotFoundException, IOException {
-        String secret = decodedSecrets.get(key.toUpperCase());
+        if (managed.isPresent()) {
+            var value = managed.get().find(tenantId, namespace, key);
+            if (value.isPresent()) return value.get();
+        }
+        String secret = decodedSecrets.get(key.toUpperCase(Locale.ROOT));
         if (secret == null) {
             throw new SecretNotFoundException("Cannot find secret for key '" + key + "'.");
         }

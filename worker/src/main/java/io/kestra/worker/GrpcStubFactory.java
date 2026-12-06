@@ -89,6 +89,12 @@ public class GrpcStubFactory {
 
     @Bean
     @Singleton
+    public ManagedSecretsServiceGrpc.ManagedSecretsServiceBlockingStub managedSecretsServiceBlockingStub(GrpcChannelManager manager) {
+        return ManagedSecretsServiceGrpc.newBlockingStub(manager.getDefaultChannel());
+    }
+
+    @Bean
+    @Singleton
     public NamespaceFileMetadataServiceBlockingStub namespaceFileMetadataServiceBlockingStub(GrpcChannelManager manager) {
         return NamespaceFileMetadataServiceGrpc.newBlockingStub(manager.getDefaultChannel());
     }

@@ -90,6 +90,9 @@ public class MiscController {
     Optional<OidcService> oidcService = Optional.empty();
 
     @Inject
+    Optional<io.kestra.webserver.services.ManagedSecretService> managedSecrets = Optional.empty();
+
+    @Inject
     Optional<io.kestra.core.audit.AuditService> auditService = Optional.empty();
 
     @Inject
@@ -183,6 +186,7 @@ public class MiscController {
             .identityEnabled(identityService.isPresent())
             .auditEnabled(auditService.isPresent())
             .oidcEnabled(oidcService.isPresent())
+            .managedSecretsEnabled(managedSecrets.isPresent())
             .systemNamespace(systemFlowsConfiguration.namespace())
             .hiddenLabelsPrefixes(hiddenLabelsPrefixes)
             .url(kestraUrl)
@@ -441,6 +445,8 @@ public class MiscController {
 
         @JsonInclude
         Boolean oidcEnabled;
+
+        Boolean managedSecretsEnabled;
     }
 
     @Value

@@ -52,7 +52,8 @@ class GrpcChannelManagerTest {
         NamespaceFileMetadataServiceGrpc.getServiceDescriptor(),
         ExecutionLogsServiceGrpc.getServiceDescriptor(),
         CheckpointServiceGrpc.getServiceDescriptor(),
-        WorkerReportingServiceGrpc.getServiceDescriptor()
+        WorkerReportingServiceGrpc.getServiceDescriptor(),
+        io.kestra.controller.grpc.ManagedSecretsServiceGrpc.getServiceDescriptor()
     );
 
     private GrpcChannelManager channelManager;

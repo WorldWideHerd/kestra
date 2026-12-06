@@ -7,7 +7,7 @@ const account = (role: IdentityRole, namespaces = ["company.team"], disabled = f
 })
 
 describe("local identity permissions", () => {
-    it.each(["FLOW", "EXECUTION", "TRIGGER", "NAMESPACE", "KVSTORE"])("limits %s reads to a dot-delimited namespace subtree", permission => {
+    it.each(["FLOW", "EXECUTION", "TRIGGER", "NAMESPACE", "KVSTORE", "SECRET"])("limits %s reads to a dot-delimited namespace subtree", permission => {
         for (const role of ["VIEWER", "EDITOR"] as const) {
             const me = new Me(account(role))
             for (const action of ["VIEW", "LIST", "EXPORT"]) {
@@ -29,7 +29,7 @@ describe("local identity permissions", () => {
         expect(new Me(account("VIEWER", ["*"])).isAllowed("EXECUTION", action, "other")).toBe(false)
     })
 
-    it.each(["SECRET", "COPILOT", "MCP_SERVER", "UNKNOWN"])("reserves %s for administrators", permission => {
+    it.each(["COPILOT", "MCP_SERVER", "UNKNOWN"])("reserves %s for administrators", permission => {
         for (const role of ["EDITOR", "VIEWER"] as const) {
             const me = new Me(account(role, ["*"]))
             expect(me.hasAny(permission)).toBe(false)

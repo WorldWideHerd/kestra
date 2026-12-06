@@ -39,6 +39,7 @@ import {useAiEnabled} from "../../composables/useAiEnabled"
 import {useAuthStore} from "override/stores/auth"
 import {auditEnabled, identityAdministrator} from "../../utils/identity"
 import {useMiscStore} from "override/stores/misc"
+import {managedSecretsEnabled} from "../../components/secrets/managedSecrets"
 
 export type MenuItem = {
     id?: string; // Generated at the end of menu computation
@@ -304,7 +305,7 @@ export function useLeftMenu() {
                     },
                     {
                         id: "secrets",
-                        hidden: restrictedIdentity.value,
+                        hidden: restrictedIdentity.value && (!managedSecretsEnabled(miscStore.configs) || !authStore.user?.hasAny("SECRET")),
                         title: t("secret.names"),
                         routes: routeStartWith("secrets"),
                         href: {

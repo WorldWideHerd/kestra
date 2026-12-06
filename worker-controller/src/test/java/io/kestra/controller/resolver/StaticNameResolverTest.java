@@ -81,9 +81,11 @@ class StaticNameResolverTest {
 
         AtomicReference<NameResolver.ResolutionResult> result = new AtomicReference<>();
         resolver.start(new TestListener(result));
-        assertThat(result.get().getAddresses()).containsExactly(
-            new EquivalentAddressGroup(new InetSocketAddress("localhost", 9096))
+        assertThat(result.get().getAddresses()).extracting(EquivalentAddressGroup::getAddresses).containsExactly(
+            List.of(new InetSocketAddress("localhost", 9096))
         );
+        assertThat(result.get().getAddresses()).extracting(group -> group.getAttributes().get(EquivalentAddressGroup.ATTR_AUTHORITY_OVERRIDE))
+            .containsExactly("localhost:9096");
     }
 
     @Test
@@ -103,10 +105,12 @@ class StaticNameResolverTest {
         NameResolver resolver = new StaticNameResolverProvider().newNameResolver(URI.create(target), resolverArgs(NO_PROXY));
         AtomicReference<NameResolver.ResolutionResult> result = new AtomicReference<>();
         resolver.start(new TestListener(result));
-        assertThat(result.get().getAddresses()).containsExactly(
-            new EquivalentAddressGroup(new InetSocketAddress("controller-1.example.com", 9096)),
-            new EquivalentAddressGroup(new InetSocketAddress("controller-2.example.com", 9097))
+        assertThat(result.get().getAddresses()).extracting(EquivalentAddressGroup::getAddresses).containsExactly(
+            List.of(new InetSocketAddress("controller-1.example.com", 9096)),
+            List.of(new InetSocketAddress("controller-2.example.com", 9097))
         );
+        assertThat(result.get().getAddresses()).extracting(group -> group.getAttributes().get(EquivalentAddressGroup.ATTR_AUTHORITY_OVERRIDE))
+            .containsExactly("controller-1.example.com:9096", "controller-2.example.com:9097");
     }
 
     @Test
@@ -120,9 +124,11 @@ class StaticNameResolverTest {
         NameResolver resolver = new StaticNameResolverProvider().newNameResolver(URI.create(target), resolverArgs(NO_PROXY));
         AtomicReference<NameResolver.ResolutionResult> result = new AtomicReference<>();
         resolver.start(new TestListener(result));
-        assertThat(result.get().getAddresses()).containsExactly(
-            new EquivalentAddressGroup(new InetSocketAddress("::1", 9096))
+        assertThat(result.get().getAddresses()).extracting(EquivalentAddressGroup::getAddresses).containsExactly(
+            List.of(new InetSocketAddress("::1", 9096))
         );
+        assertThat(result.get().getAddresses()).extracting(group -> group.getAttributes().get(EquivalentAddressGroup.ATTR_AUTHORITY_OVERRIDE))
+            .containsExactly("[::1]:9096");
     }
 
     @Test
