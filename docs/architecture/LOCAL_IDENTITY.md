@@ -44,6 +44,8 @@ Configured anonymous webhook URLs and public management endpoints retain their e
 
 ## Authentication and sessions
 
+[Service accounts and scoped API tokens](SERVICE_ACCOUNTS.md) provide expiring, revocable machine credentials with independent namespace and read/write limits. Administrators manage them from IAM; they cannot sign in as human accounts or administer the instance.
+
 Browser sign-in issues a random 256-bit opaque session token in an HttpOnly, SameSite=Strict cookie. Only its SHA-256 hash is stored in the database. The browser receives a separate non-secret login flag for the existing UI. The previous password-bearing Basic Authentication cookie is cleared and is not accepted in identity mode.
 
 Sessions are shared between webservers through the database. Logout revokes the current session. Changing a password or administering an account rotates its credential version, immediately invalidating every existing session on every node. Re-enabling an account does not restore old sessions. Sessions expire at the configured lifetime without sliding renewal.

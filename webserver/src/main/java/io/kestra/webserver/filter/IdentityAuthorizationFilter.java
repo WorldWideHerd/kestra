@@ -6,6 +6,7 @@ import io.kestra.core.identity.LocalUser;
 import io.kestra.webserver.services.identity.IdentityAuthorizationService;
 import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.webserver.services.identity.IdentityService;
+import io.kestra.webserver.services.identity.ServiceAccountService;
 
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.order.Ordered;
@@ -41,6 +42,11 @@ public class IdentityAuthorizationFilter implements Ordered {
             }
             String controller = method.getDeclaringType().getSimpleName();
             String name = method.getMethodName();
+            if (request.getAttribute(ServiceAccountService.TOKEN_ATTRIBUTE, String.class).isPresent()) {
+                if (method.hasAnnotation(IdentityPermission.class) || controller.equals("IdentityController") && name.equals("me") ||
+                    request.getMethod() == HttpMethod.GET && controller.equals("MiscController") && MISC_READS.contains(name)) return;
+                IdentityAuthorizationService.forbidden();
+            }
             if (method.hasAnnotation(IdentityPermission.class) || controller.equals("IdentityController") && IDENTITY_SELF_METHODS.contains(name) ||
                 controller.equals("OidcController") && Set.of("link", "unlink", "identities").contains(name) ||
                 controller.equals("McpToolController") && MCP_TRANSPORT_METHODS.contains(name)) {

@@ -3294,6 +3294,13 @@
       "timeline": "时间线"
     },
     "search_in_flow_source": "在流程源码中搜索 \"{query}\"",
-    "flows_matched_query": "ID 或命名空间中包含 \"{query}\" 的 {count} 个流程。 | ID 或命名空间中包含 \"{query}\" 的 {count} 个流程。"
+    "flows_matched_query": "ID 或命名空间中包含 \"{query}\" 的 {count} 个流程。 | ID 或命名空间中包含 \"{query}\" 的 {count} 个流程。",
+    "serviceAccounts": {
+      "title": "服务账户",
+      "tokenOnce": "请立即复制此 token。之后将无法再次显示。",
+      "invalidate": "保存更改会使所有现有 tokens 失效。",
+      "rotate": "轮换",
+      "revoke": "撤销"
+    }
   }
 }

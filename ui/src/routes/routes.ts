@@ -97,6 +97,7 @@ const routes: KestraRouteRecord[] = [
 
     //Admin
     {name: "identity/users", path: "/:tenant?/identity/users", component: () => import("../components/identity/Users.vue"), ossOnly: true},
+    {name: "identity/service-accounts", path: "/:tenant?/identity/service-accounts", component: () => import("../components/identity/ServiceAccounts.vue"), ossOnly: true},
     {name: "admin/triggers", path: "/:tenant?/admin/triggers/:tab?", component: () => import("../components/admin/triggers/Triggers.vue")},
     {name: "admin/stats", path: "/:tenant?/admin/stats/:type?", component: () => import("override/components/admin/stats/Stats.vue"), meta: {docId: "instance"}},
     {name: "admin/concurrency-limits", path: "/:tenant?/admin/concurrency-limits", component: () => import("../components/admin/ConcurrencyLimits.vue")},

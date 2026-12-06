@@ -3294,6 +3294,13 @@
       "timeline": "Chronologie"
     },
     "search_in_flow_source": "Rechercher « {query} » dans le code source du flux",
-    "flows_matched_query": "{count} flux avec « {query} » dans l’id ou le namespace. | {count} flux avec « {query} » dans l’id ou le namespace."
+    "flows_matched_query": "{count} flux avec « {query} » dans l’id ou le namespace. | {count} flux avec « {query} » dans l’id ou le namespace.",
+    "serviceAccounts": {
+      "title": "Comptes de service",
+      "tokenOnce": "Copiez ce token maintenant. Il ne pourra plus être affiché.",
+      "invalidate": "Enregistrer les modifications invalide tous les tokens existants.",
+      "rotate": "Renouveler",
+      "revoke": "Révoquer"
+    }
   }
 }

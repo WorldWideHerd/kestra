@@ -3294,6 +3294,13 @@
       "timeline": "타임라인"
     },
     "search_in_flow_source": "플로우 소스에서 \"{query}\" 검색",
-    "flows_matched_query": "ID 또는 네임스페이스에 \"{query}\"이(가) 포함된 {count}개의 플로우. | ID 또는 네임스페이스에 \"{query}\"이(가) 포함된 {count}개의 플로우."
+    "flows_matched_query": "ID 또는 네임스페이스에 \"{query}\"이(가) 포함된 {count}개의 플로우. | ID 또는 네임스페이스에 \"{query}\"이(가) 포함된 {count}개의 플로우.",
+    "serviceAccounts": {
+      "title": "서비스 계정",
+      "tokenOnce": "지금 이 token을 복사하세요. 다시 표시할 수 없습니다.",
+      "invalidate": "변경 사항을 저장하면 기존의 모든 tokens가 무효화됩니다.",
+      "rotate": "교체",
+      "revoke": "취소"
+    }
   }
 }

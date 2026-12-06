@@ -3294,6 +3294,13 @@
       "timeline": "Zeitachse"
     },
     "search_in_flow_source": "„{query}“ im Flow-Quelltext suchen",
-    "flows_matched_query": "{count} Flow mit „{query}“ in der ID oder im Namespace. | {count} Flows mit „{query}“ in der ID oder im Namespace."
+    "flows_matched_query": "{count} Flow mit „{query}“ in der ID oder im Namespace. | {count} Flows mit „{query}“ in der ID oder im Namespace.",
+    "serviceAccounts": {
+      "title": "Dienstkonten",
+      "tokenOnce": "Kopieren Sie diesen token jetzt. Er kann nicht erneut angezeigt werden.",
+      "invalidate": "Das Speichern von Änderungen macht alle vorhandenen tokens ungültig.",
+      "rotate": "Rotieren",
+      "revoke": "Widerrufen"
+    }
   }
 }

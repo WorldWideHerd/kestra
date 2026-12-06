@@ -12,8 +12,12 @@ import io.micronaut.core.propagation.PropagatedContextElement;
  * @param userId the user who made the change.
  * @param ipAddress the client address of the originating request.
  * @param impersonatedBy the user impersonating {@code userId}, if any.
+ * @param credentialId the non-secret API token id that authenticated a service-account request, if any.
  */
-public record Actor(@Nullable String userId, @Nullable String ipAddress, @Nullable String impersonatedBy) implements PropagatedContextElement {
+public record Actor(@Nullable String userId, @Nullable String ipAddress, @Nullable String impersonatedBy, @Nullable String credentialId) implements PropagatedContextElement {
+    public Actor(String userId, String ipAddress, String impersonatedBy) {
+        this(userId, ipAddress, impersonatedBy, null);
+    }
     /**
      * Puts {@code actor} in the propagated context until the returned scope is closed; a {@code null} actor leaves the
      * context unchanged.

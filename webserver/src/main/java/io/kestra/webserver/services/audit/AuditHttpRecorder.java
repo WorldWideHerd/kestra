@@ -11,6 +11,7 @@ import io.kestra.core.identity.LocalUser;
 import io.kestra.core.models.executions.Execution;
 import io.kestra.webserver.services.identity.IdentityPermission;
 import io.kestra.webserver.services.identity.IdentityService;
+import io.kestra.webserver.services.identity.ServiceAccountService;
 import io.kestra.webserver.utils.RequestUtils;
 
 import io.micronaut.context.annotation.Requires;
@@ -64,10 +65,11 @@ public class AuditHttpRecorder {
         if (!denied && readOnly) return;
         Map<String, Object> variables = route.filter(value -> value instanceof UriRouteMatch<?, ?>)
             .map(value -> ((UriRouteMatch<?, ?>) value).getVariableValues()).orElse(Map.of());
-        AuditEvent.Resource resource = resource(controller);
+        AuditEvent.Resource resource = resource(controller, name);
         String namespace = value(variables, "namespace");
         String resourceId = switch (resource) {
-            case ACCOUNT, FLOW, MCP_SERVER -> value(variables, "id");
+            case ACCOUNT, SERVICE_ACCOUNT, FLOW, MCP_SERVER -> value(variables, "id");
+            case API_TOKEN -> value(variables, "tokenId");
             case EXECUTION -> value(variables, "executionId");
             case KV, SECRET -> value(variables, "key");
             case TRIGGER -> value(variables, "triggerId");
@@ -83,7 +85,8 @@ public class AuditHttpRecorder {
         AuditEvent.Category category = authentication ? AuditEvent.Category.AUTHENTICATION : denied ? AuditEvent.Category.ACCESS : AuditEvent.Category.OPERATION;
         AuditEvent.Outcome outcome = denied ? AuditEvent.Outcome.DENIED : status >= 400 ? AuditEvent.Outcome.FAILURE :
             status == 202 || controller.equals("McpToolController") ? AuditEvent.Outcome.ACCEPTED : AuditEvent.Outcome.SUCCESS;
-        audit.record(category, action, resource, "main", namespace, resourceId, new Actor(user == null ? null : user.id(), ip, null),
+        audit.record(category, action, resource, "main", namespace, resourceId, new Actor(user == null ? null : user.id(), ip, null,
+                request.getAttribute(ServiceAccountService.TOKEN_ATTRIBUTE, String.class).orElse(null)),
             outcome, status, controller + "." + name, request.getAttribute(AuditContext.REQUEST_ID, String.class).orElse(null), null);
     }
 
@@ -91,8 +94,12 @@ public class AuditHttpRecorder {
         return variables.get(key) instanceof String value ? value : null;
     }
 
-    private static AuditEvent.Resource resource(String controller) {
+    private static AuditEvent.Resource resource(String controller, String operation) {
         return switch (controller) {
+            case "ServiceAccountController" -> switch (operation) {
+                case "tokens", "issue", "rotate", "revoke" -> AuditEvent.Resource.API_TOKEN;
+                default -> AuditEvent.Resource.SERVICE_ACCOUNT;
+            };
             case "IdentityController", "MiscController", "OidcController" -> AuditEvent.Resource.ACCOUNT;
             case "FlowController", "ConcurrencyLimitController" -> AuditEvent.Resource.FLOW;
             case "ExecutionController", "LogController", "MetricController", "OutputController", "SearchableDataController" -> AuditEvent.Resource.EXECUTION;

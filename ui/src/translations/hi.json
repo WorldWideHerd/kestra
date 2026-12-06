@@ -3294,6 +3294,13 @@
       "timeline": "टाइमलाइन"
     },
     "search_in_flow_source": "फ़्लो स्रोत में \"{query}\" खोजें",
-    "flows_matched_query": "आईडी या नेमस्पेस में \"{query}\" वाला {count} फ़्लो। | आईडी या नेमस्पेस में \"{query}\" वाले {count} फ़्लो।"
+    "flows_matched_query": "आईडी या नेमस्पेस में \"{query}\" वाला {count} फ़्लो। | आईडी या नेमस्पेस में \"{query}\" वाले {count} फ़्लो।",
+    "serviceAccounts": {
+      "title": "सेवा खाते",
+      "tokenOnce": "इस token को अभी कॉपी करें। इसे दोबारा नहीं दिखाया जा सकता।",
+      "invalidate": "बदलाव सहेजने से सभी मौजूदा tokens अमान्य हो जाते हैं।",
+      "rotate": "नवीनीकृत करें",
+      "revoke": "निरस्त करें"
+    }
   }
 }

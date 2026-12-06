@@ -48,6 +48,19 @@ public abstract class AbstractJdbcAuditRepositoryTest {
     }
 
     @Test
+    void shouldKeepMachineCredentialAttributionOnMetadataMutationsAcrossDatabaseEngines() throws Exception {
+        try (var ignored = PropagatedContext.getOrEmpty().plus(new Actor("sa_ci", "127.0.0.1", null, "token-id")).propagate()) {
+            kv.save(PersistedKvMetadata.builder().tenantId(tenant).namespace("audit.team").name("machine").description("PrivateDescription1").build());
+        }
+        var events = repository.find(tenant, AuditQuery.all(), 1, 25);
+        assertThat(events).hasSize(1).allSatisfy(event -> {
+            assertThat(event.userId()).isEqualTo("sa_ci");
+            assertThat(event.credentialId()).isEqualTo("token-id");
+        });
+        assertThat(io.kestra.core.serializers.JacksonMapper.ofJson().writeValueAsString(events)).doesNotContain("PrivateDescription1");
+    }
+
+    @Test
     void metadataWritesAndDeletesAuditIdentifiersAcrossDatabaseEngines() throws Exception {
         try (var ignored = PropagatedContext.getOrEmpty().plus(new Actor("metadata-actor", "127.0.0.1", "private"))
             .plus(new AuditContext("metadata-request")).propagate()) {

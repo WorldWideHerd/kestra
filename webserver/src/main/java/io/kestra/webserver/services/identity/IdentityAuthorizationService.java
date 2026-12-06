@@ -8,6 +8,9 @@ import io.kestra.core.exceptions.ValidationErrorException;
 import io.kestra.core.identity.IdentityRepository;
 import io.kestra.core.identity.LocalRole;
 import io.kestra.core.identity.LocalUser;
+import io.kestra.core.identity.ServiceAccountRepository;
+import java.time.Instant;
+import jakarta.inject.Inject;
 import io.kestra.core.models.AccessScope;
 
 import io.micronaut.context.annotation.Requires;
@@ -21,13 +24,22 @@ import jakarta.inject.Singleton;
 public class IdentityAuthorizationService {
     private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9][a-z0-9_-]*(?:\\.[a-z0-9][a-z0-9_-]*)*");
     private final IdentityRepository repository;
+    private final Optional<ServiceAccountRepository> serviceAccounts;
 
     public IdentityAuthorizationService(IdentityRepository repository) {
+        this(repository, Optional.empty());
+    }
+
+    @Inject
+    public IdentityAuthorizationService(IdentityRepository repository, Optional<ServiceAccountRepository> serviceAccounts) {
         this.repository = repository;
+        this.serviceAccounts = serviceAccounts;
     }
 
     public Optional<LocalUser> currentUser() {
-        return PropagatedContext.getOrEmpty().find(IdentityContext.class).flatMap(context -> user(context.userId()));
+        return PropagatedContext.getOrEmpty().find(IdentityContext.class).flatMap(context -> context.tokenId() == null
+            ? user(context.userId()) : serviceAccounts.flatMap(accounts -> accounts.credentials(context.userId(), context.tokenId(), Instant.now()))
+                .map(io.kestra.core.identity.ServiceAccountCredentials::principal));
     }
 
     public Optional<LocalUser> user(String id) {

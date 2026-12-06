@@ -63,8 +63,14 @@ public class IdentityService {
     private final Cache<String, AtomicInteger> attempts = Caffeine.newBuilder()
         .maximumSize(10_000).expireAfterWrite(Duration.ofMinutes(1)).build();
     private volatile boolean initialized;
+    private final Optional<ServiceAccountService> serviceAccounts;
 
     @Inject
+    public IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies,
+        Optional<AuditService> audit, Optional<ServiceAccountService> serviceAccounts) {
+        this(repository, legacyAuth, configuration, cookies, Clock.systemUTC(), audit, serviceAccounts);
+    }
+
     public IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Optional<AuditService> audit) {
         this(repository, legacyAuth, configuration, cookies, Clock.systemUTC(), audit);
     }
@@ -78,12 +84,18 @@ public class IdentityService {
     }
 
     IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Clock clock, Optional<AuditService> audit) {
+        this(repository, legacyAuth, configuration, cookies, clock, audit, Optional.empty());
+    }
+
+    IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Clock clock,
+        Optional<AuditService> audit, Optional<ServiceAccountService> serviceAccounts) {
         this.repository = repository;
         this.legacyAuth = legacyAuth;
         this.configuration = configuration;
         this.cookies = cookies;
         this.clock = clock;
         this.audit = audit;
+        this.serviceAccounts = serviceAccounts;
     }
 
     public boolean isInitialized() {
@@ -129,7 +141,9 @@ public class IdentityService {
             if (header.regionMatches(true, 0, "Basic ", 0, 6)) {
                 authenticated = authenticateBasic(request, header.substring(6));
             } else if (header.regionMatches(true, 0, "Bearer ", 0, 7)) {
-                authenticated = findSession(header.substring(7));
+                String token = header.substring(7);
+                authenticated = token.startsWith(ServiceAccountService.TOKEN_PREFIX)
+                    ? serviceAccounts.flatMap(service -> service.authenticate(request, token)) : findSession(token);
             } else {
                 authenticated = Optional.empty();
             }
@@ -290,7 +304,8 @@ public class IdentityService {
     }
 
     public Actor actor(HttpRequest<?> request, LocalUser user) {
-        return new Actor(user.id(), request.getRemoteAddress().getAddress().getHostAddress(), null);
+        return new Actor(user.id(), request.getRemoteAddress().getAddress().getHostAddress(), null,
+            request.getAttribute(ServiceAccountService.TOKEN_ATTRIBUTE, String.class).orElse(null));
     }
 
     private Optional<LocalUser> authenticateBasic(HttpRequest<?> request, String encoded) {

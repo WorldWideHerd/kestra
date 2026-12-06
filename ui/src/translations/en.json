@@ -3294,6 +3294,13 @@
       "timeline": "Timeline"
     },
     "search_in_flow_source": "Search \"{query}\" in flow source",
-    "flows_matched_query": "{count} flow with \"{query}\" in the id or namespace. | {count} flows with \"{query}\" in the id or namespace."
+    "flows_matched_query": "{count} flow with \"{query}\" in the id or namespace. | {count} flows with \"{query}\" in the id or namespace.",
+    "serviceAccounts": {
+      "title": "Service accounts",
+      "tokenOnce": "Copy this token now. It cannot be shown again.",
+      "invalidate": "Saving changes invalidates all existing tokens.",
+      "rotate": "Rotate",
+      "revoke": "Revoke"
+    }
   }
 }

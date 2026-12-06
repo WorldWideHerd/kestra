@@ -18,6 +18,7 @@ import io.kestra.core.identity.LocalRole;
 import io.kestra.core.identity.LocalUser;
 import io.kestra.webserver.controllers.api.*;
 import io.kestra.webserver.services.identity.IdentityService;
+import io.kestra.webserver.services.identity.ServiceAccountService;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micronaut.http.HttpMethod;
@@ -25,6 +26,7 @@ import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.web.router.RouteAttributes;
+import io.micronaut.web.router.RouteMatchUtils;
 import io.micronaut.web.router.UriRouteInfo;
 import io.micronaut.web.router.UriRouteMatch;
 import io.micronaut.http.uri.UriMatchTemplate;
@@ -93,14 +95,71 @@ class AuditHttpRecorderTest {
         assertThat(captured().outcome()).isEqualTo(AuditEvent.Outcome.ACCEPTED);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "GET,tokens,401,DENIED", "GET,tokens,403,DENIED",
+        "POST,issue,201,SUCCESS", "POST,issue,401,DENIED", "POST,issue,403,DENIED", "POST,issue,422,FAILURE", "POST,issue,500,FAILURE",
+        "POST,rotate,201,SUCCESS", "POST,rotate,401,DENIED", "POST,rotate,403,DENIED", "POST,rotate,409,FAILURE", "POST,rotate,500,FAILURE",
+        "DELETE,revoke,204,SUCCESS", "DELETE,revoke,401,DENIED", "DELETE,revoke,403,DENIED", "DELETE,revoke,404,FAILURE", "DELETE,revoke,500,FAILURE"
+    })
+    void shouldIdentifyTokenResourcesAndTargetsForEveryRecordedOutcome(String method, String operation, int status, AuditEvent.Outcome outcome) {
+        boolean individual = operation.equals("rotate") || operation.equals("revoke");
+        var request = request(HttpMethod.valueOf(method), ServiceAccountController.class, operation,
+            "/console/api/v1/identity/service-accounts/{id}/api-tokens" + (individual ? "/{tokenId}" : ""),
+            individual ? Map.of("id", "service-account", "tokenId", "target-token") : Map.of("id", "service-account"));
+
+        recorder.record(request, null, status);
+
+        AuditEvent event = captured();
+        assertThat(event.resource()).isEqualTo(AuditEvent.Resource.API_TOKEN);
+        assertThat(event.resourceId()).isEqualTo(individual ? "target-token" : null);
+        assertThat(event.operation()).isEqualTo("ServiceAccountController." + operation);
+        assertThat(event.outcome()).isEqualTo(outcome);
+        assertThat(event.category()).isEqualTo(status == 401 || status == 403 ? AuditEvent.Category.ACCESS : AuditEvent.Category.OPERATION);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST,create,201", "PUT,update,409", "DELETE,delete,409", "GET,get,403", "GET,list,401"})
+    void shouldKeepAccountManagementAuditsSeparateFromTokenAudits(String method, String operation, int status) {
+        var request = request(HttpMethod.valueOf(method), ServiceAccountController.class, operation);
+        recorder.record(request, null, status);
+        assertThat(captured()).satisfies(event -> {
+            assertThat(event.resource()).isEqualTo(AuditEvent.Resource.SERVICE_ACCOUNT);
+            assertThat(event.resourceId()).isEqualTo("id");
+        });
+    }
+
+    @Test
+    void shouldPreserveTheOriginalTokenRouteAndCallingCredentialOnDenial() {
+        var request = request(HttpMethod.DELETE, ServiceAccountController.class, "revoke",
+            "/console/api/v1/identity/service-accounts/{id}/api-tokens/{tokenId}", Map.of("id", "service-account", "tokenId", "target-token"));
+        request.setAttribute(ServiceAccountService.TOKEN_ATTRIBUTE, "calling-token");
+        recorder.prepare(request);
+        RouteAttributes.setRouteMatch(request, RouteMatchUtils.findRouteMatch(request(HttpMethod.POST, MiscController.class, "error")).orElseThrow());
+
+        recorder.record(request, null, 403);
+
+        assertThat(captured()).satisfies(event -> {
+            assertThat(event.resource()).isEqualTo(AuditEvent.Resource.API_TOKEN);
+            assertThat(event.resourceId()).isEqualTo("target-token");
+            assertThat(event.credentialId()).isEqualTo("calling-token");
+            assertThat(event.operation()).isEqualTo("ServiceAccountController.revoke");
+        });
+    }
+
     private MutableHttpRequest<?> request(HttpMethod method, Class<?> controller, String name) {
+        return request(method, controller, name, "/console/api/v1/{tenant}/resource/{namespace}/{id}",
+            Map.of("namespace", "team", "id", "id", "executionId", "execution", "key", "key", "triggerId", "trigger"));
+    }
+
+    private MutableHttpRequest<?> request(HttpMethod method, Class<?> controller, String name, String template, Map<String, Object> variables) {
         UriRouteInfo<?, ?> info = mock(UriRouteInfo.class);
-        when(info.getUriMatchTemplate()).thenReturn(UriMatchTemplate.of("/console/api/v1/{tenant}/resource/{namespace}/{id}"));
+        when(info.getUriMatchTemplate()).thenReturn(UriMatchTemplate.of(template));
         UriRouteMatch<?, ?> route = mock(UriRouteMatch.class);
         when(route.getRouteInfo()).thenAnswer(_ -> info);
         when(route.getDeclaringType()).thenAnswer(_ -> controller);
         when(route.getMethodName()).thenReturn(name);
-        when(route.getVariableValues()).thenReturn(Map.of("namespace", "team", "id", "id", "executionId", "execution", "key", "key", "triggerId", "trigger"));
+        when(route.getVariableValues()).thenReturn(variables);
         MutableHttpRequest<?> request = HttpRequest.create(method, "/console/api/v1/resource/team/id?password=QuerySecret1")
             .body(Map.of("password", "BodySecret1")).header("Authorization", "Bearer TokenSecret1");
         request.setAttribute(AuditContext.REQUEST_ID, "server-request");

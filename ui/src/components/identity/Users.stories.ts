@@ -1,5 +1,7 @@
 import type {Meta, StoryObj} from "@storybook/vue3-vite"
 import {expect, fn, userEvent, waitFor, within} from "storybook/test"
+import {useRouter} from "vue-router"
+import routes from "../../routes/routes"
 import {useAuthStore} from "override/stores/auth"
 import {setMockClient, useClient, type AxiosLikeConfig, type AxiosLikeResponse} from "@kestra-io/kestra-sdk"
 import {mockResponse, mockStoryApiRoutes, type ApiRouteContext} from "../../../.storybook/apiMock"
@@ -17,6 +19,9 @@ const meta: Meta<typeof Users> = {
     decorators: [(story, context) => ({
         components: {story},
         setup() {
+            const router = useRouter()
+            const target = routes.find(route => route.name === "identity/service-accounts")!
+            if (!router.hasRoute(target.name!)) router.addRoute(target)
             useAuthStore().identity = context.parameters.account ?? (context.parameters.owner === false ? MEMBER : OWNER)
         },
         template: "<div style=\"height: 100vh\"><story /></div>",
@@ -36,6 +41,15 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Accounts: Story = {}
+
+export const ServiceAccountManagementNavigation: Story = {
+    async play() {
+        await waitFor(() => expect(document.querySelector("[data-test=\"service-accounts-link\"]")).not.toBeNull())
+        const link = document.querySelector<HTMLElement>("[data-test=\"service-accounts-link\"]")!
+        await expect(link.tagName).toBe("A")
+        await expect(link).toHaveAttribute("href", expect.stringMatching(/\/identity\/service-accounts$/))
+    },
+}
 
 export const CreateAccount: Story = {
     async play() {

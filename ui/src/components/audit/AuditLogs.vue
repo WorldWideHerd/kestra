@@ -50,6 +50,7 @@
                 <template #default="{row}">{{ dateUtils.dateFilter(row.timestamp) }}</template>
             </KsTableColumn>
             <KsTableColumn prop="userId" :label="$t('scope_filter.user', {label: ''})" />
+            <KsTableColumn prop="credentialId" :label="$t('mcp.api_token')" />
             <KsTableColumn prop="category" :label="$t('type')" />
             <KsTableColumn prop="action" :label="$t('actions')" />
             <KsTableColumn prop="resource" :label="$t('resources')" />
@@ -86,7 +87,7 @@
     const choices = {
         category: ["AUTHENTICATION", "ACCOUNT", "ACCESS", "OPERATION", "RESOURCE"],
         action: ["LOGIN", "LOGOUT", "CREATE", "UPDATE", "DELETE", "PASSWORD_CHANGE", "EXECUTE", "REQUEST", "IDENTITY_LINK", "IDENTITY_UNLINK"],
-        resource: ["ACCOUNT", "FLOW", "EXECUTION", "NAMESPACE_FILE", "KV", "SECRET", "TRIGGER", "MCP_SERVER", "PLATFORM_TOOL", "PLUGIN", "AUDIT_LOG", "OTHER"],
+        resource: ["ACCOUNT", "SERVICE_ACCOUNT", "API_TOKEN", "FLOW", "EXECUTION", "NAMESPACE_FILE", "KV", "SECRET", "TRIGGER", "MCP_SERVER", "PLATFORM_TOOL", "PLUGIN", "AUDIT_LOG", "OTHER"],
         outcome: ["SUCCESS", "FAILURE", "DENIED", "ACCEPTED", "REPORTED"],
     }
     const labels = computed(() => ({category: t("type"), action: t("actions"), resource: t("resources"), outcome: t("state")}))

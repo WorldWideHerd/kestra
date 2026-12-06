@@ -1,6 +1,9 @@
 <template>
     <TopNavBar :title="$t('iam')">
         <template #actions>
+            <KsButton v-if="administrator" :tag="RouterLink" :to="{name: 'identity/service-accounts', params: $route.params}" data-test="service-accounts-link">
+                {{ $t("serviceAccounts.title") }}
+            </KsButton>
             <KsButton v-if="administrator" type="primary" data-test="create-account" @click="open()">
                 {{ $t("create") }}
             </KsButton>
@@ -80,6 +83,7 @@
 <script setup lang="ts">
     import {computed, ref, useTemplateRef} from "vue"
     import {useI18n} from "vue-i18n"
+    import {RouterLink} from "vue-router"
     import {asProblem, useClient} from "@kestra-io/kestra-sdk"
     import {useAuthStore} from "override/stores/auth"
     import TopNavBar from "../layout/TopNavBar.vue"

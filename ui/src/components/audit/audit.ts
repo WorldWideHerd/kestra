@@ -10,6 +10,7 @@ export interface AuditEvent {
     namespace?: string;
     resourceId?: string;
     userId?: string;
+    credentialId?: string;
     ipAddress?: string;
     outcome: string;
     status?: number;

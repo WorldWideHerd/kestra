@@ -4,6 +4,7 @@ import io.kestra.core.identity.LocalUser;
 import io.kestra.core.audit.AuditContext;
 import io.kestra.webserver.services.identity.IdentityService;
 import io.kestra.webserver.services.identity.IdentityContext;
+import io.kestra.webserver.services.identity.ServiceAccountService;
 
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.order.Ordered;
@@ -28,7 +29,7 @@ public class IdentityActorFilter implements Ordered {
         request.getAttribute(IdentityService.USER_ATTRIBUTE, LocalUser.class)
             .ifPresent(user -> {
                 context.add(identity.actor(request, user));
-                context.add(new IdentityContext(user.id()));
+                context.add(new IdentityContext(user.id(), request.getAttribute(ServiceAccountService.TOKEN_ATTRIBUTE, String.class).orElse(null)));
             });
     }
 

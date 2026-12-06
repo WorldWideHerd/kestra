@@ -44,6 +44,7 @@ public class JdbcAuditRepository implements AuditRepository {
     private static final Field<String> OPERATION = text("operation");
     private static final Field<String> REQUEST_ID = text("request_id");
     private static final Field<String> CHANGE = text("account_change");
+    private static final Field<String> CREDENTIAL = text("credential_id");
     private final JooqDSLContextWrapper database;
 
     public JdbcAuditRepository(JooqDSLContextWrapper database) {
@@ -54,10 +55,10 @@ public class JdbcAuditRepository implements AuditRepository {
     public boolean append(AuditEvent event) {
         try {
             return database.transactionResult(config -> DSL.using(config).insertInto(EVENTS)
-                .columns(ID, TIMESTAMP, TENANT, CATEGORY, ACTION, RESOURCE, NAMESPACE, RESOURCE_ID, USER_ID, IP, OUTCOME, STATUS, OPERATION, REQUEST_ID, CHANGE)
+                .columns(ID, TIMESTAMP, TENANT, CATEGORY, ACTION, RESOURCE, NAMESPACE, RESOURCE_ID, USER_ID, IP, OUTCOME, STATUS, OPERATION, REQUEST_ID, CHANGE, CREDENTIAL)
                 .values(event.id(), event.timestamp().toEpochMilli(), event.tenantId(), event.category().name(), event.action().name(),
                     event.resource().name(), event.namespace(), event.resourceId(), event.userId(), event.ipAddress(), event.outcome().name(),
-                    event.status(), event.operation(), event.requestId(), json(event.accountChange())).execute() == 1);
+                    event.status(), event.operation(), event.requestId(), json(event.accountChange()), event.credentialId()).execute() == 1);
         } catch (IntegrityConstraintViolationException failure) {
             boolean exists = database.transactionResult(config -> DSL.using(config).fetchExists(EVENTS, ID.eq(event.id())));
             if (exists) {
@@ -128,6 +129,6 @@ public class JdbcAuditRepository implements AuditRepository {
         return new AuditEvent(row.get(ID), Instant.ofEpochMilli(row.get(TIMESTAMP)), row.get(TENANT),
             AuditEvent.Category.valueOf(row.get(CATEGORY)), AuditEvent.Action.valueOf(row.get(ACTION)), AuditEvent.Resource.valueOf(row.get(RESOURCE)),
             row.get(NAMESPACE), row.get(RESOURCE_ID), row.get(USER_ID), row.get(IP), AuditEvent.Outcome.valueOf(row.get(OUTCOME)),
-            row.get(STATUS), row.get(OPERATION), row.get(REQUEST_ID), change(row.get(CHANGE)));
+            row.get(STATUS), row.get(OPERATION), row.get(REQUEST_ID), change(row.get(CHANGE)), row.get(CREDENTIAL));
     }
 }

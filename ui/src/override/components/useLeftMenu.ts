@@ -410,7 +410,7 @@ export function useLeftMenu() {
                     {
                         id: "iam",
                         title: t("iam"),
-                        routes: routeStartWith(authStore.identity ? "identity/users" : "admin/iam"),
+                        routes: routeStartWith(authStore.identity ? "identity/" : "admin/iam"),
                         href: {
                             name: authStore.identity ? "identity/users" : "admin/iam",
                         },

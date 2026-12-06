@@ -43,7 +43,7 @@ public class AuditService {
         var event = new AuditEvent(IdUtils.create(), clock.instant(), limit(tenantId, 150), category, action, resource,
             limit(namespace, 150), limit(resourceId, 2048), actor == null ? null : limit(actor.userId(), 256),
             actor == null ? null : limit(actor.ipAddress(), 64), outcome, status, limit(operation, 256),
-            limit(requestId, 128), change);
+            limit(requestId, 128), change, actor == null ? null : limit(actor.credentialId(), 100));
         try {
             repository.append(event);
         } catch (RuntimeException failure) {

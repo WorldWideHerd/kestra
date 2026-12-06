@@ -3294,6 +3294,13 @@
       "timeline": "タイムライン"
     },
     "search_in_flow_source": "フローソースで「{query}」を検索",
-    "flows_matched_query": "IDまたは名前空間に「{query}」を含む {count} 件のフロー。 | IDまたは名前空間に「{query}」を含む {count} 件のフロー。"
+    "flows_matched_query": "IDまたは名前空間に「{query}」を含む {count} 件のフロー。 | IDまたは名前空間に「{query}」を含む {count} 件のフロー。",
+    "serviceAccounts": {
+      "title": "サービスアカウント",
+      "tokenOnce": "この token を今すぐコピーしてください。再表示できません。",
+      "invalidate": "変更を保存すると、既存のすべての tokens が無効になります。",
+      "rotate": "ローテーション",
+      "revoke": "失効"
+    }
   }
 }
