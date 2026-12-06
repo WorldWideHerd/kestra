@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -157,8 +158,7 @@ class OidcServiceTest {
         prepareCallback(flow);
         when(protocol.exchange(eq("company"), eq("authorization-code"), any(), eq(flow))).thenReturn(new OidcTokenValidator.Principal("https://idp.example", "subject"));
         var user = new LocalUser("member", "member@example.com", "Member", "salt", "hash", "version", reason.equals("owner"), reason.equals("disabled"), NOW);
-        when(repository.findIdentity("https://idp.example", "subject")).thenReturn(reason.equals("unbound") ? Optional.empty() : Optional.of(new ExternalIdentity("https://idp.example", "subject", "company", user.id(), NOW)));
-        when(users.findById(user.id())).thenReturn(reason.equals("deleted") ? Optional.empty() : Optional.of(user));
+        when(repository.findUserByIdentity("https://idp.example", "subject")).thenReturn(reason.equals("unbound") || reason.equals("deleted") ? Optional.empty() : Optional.of(user));
         assertFailure(service.callback(request, "company"));
         verify(identity, never()).signIn(any(), any(), any(), anyBoolean());
     }
@@ -190,6 +190,57 @@ class OidcServiceTest {
         assertThat(new io.kestra.webserver.controllers.api.OidcController.Link("PrivatePassword1", "/private-path").toString()).doesNotContain("PrivatePassword1", "/private-path");
         assertThat(new io.kestra.webserver.controllers.api.OidcController.Unlink("PrivatePassword1").toString()).doesNotContain("PrivatePassword1");
         assertThat(new OidcService.Start("https://idp.example?state=PrivateState1").toString()).doesNotContain("PrivateState1", "idp.example");
+    }
+
+    @Test
+    void shouldNotRefreshTheCredentialVersionAfterResolvingAnIdentity() {
+        var flow = begin();
+        prepareCallback(flow);
+        var snapshot = new LocalUser("member", "member@example.com", "Member", "salt", "hash", "before-unlink", false, false, NOW);
+        var afterUnlink = new LocalUser(snapshot.id(), snapshot.email(), snapshot.name(), "salt", "hash", "after-unlink", false, false, NOW);
+        when(protocol.exchange(eq("company"), eq("authorization-code"), any(), eq(flow))).thenReturn(new OidcTokenValidator.Principal("https://idp.example", "subject"));
+        when(repository.findIdentity("https://idp.example", "subject")).thenReturn(Optional.of(new ExternalIdentity("https://idp.example", "subject", "company", snapshot.id(), NOW)));
+        when(users.findById(snapshot.id())).thenReturn(Optional.of(afterUnlink));
+        when(repository.findUserByIdentity("https://idp.example", "subject")).thenReturn(Optional.of(snapshot));
+
+        var response = service.callback(request, "company");
+
+        assertThat(response.header("Location")).isEqualTo(configuration.uiUri(flow.returnPath()).toString());
+        verify(identity).signIn(eq(request), eq(snapshot), any(), eq(true));
+        verify(users, never()).findById(anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCheckTheOriginalSessionAtThePostExchangeTimeBeforeCompletingALink(boolean sessionSurvives) {
+        var now = new AtomicReference<>(NOW);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(_ -> now.get());
+        service = new OidcService(configuration, repository, users, identity, protocol, Optional.empty(), clock);
+        var initial = begin();
+        var caller = new LocalUser("member", "member@example.com", "Member", "salt", "hash", "v", false, false, NOW);
+        var linked = new LocalUser(caller.id(), caller.email(), caller.name(), "salt", "hash", "linked-v", false, false, NOW);
+        var flow = new OidcFlow(initial.stateHash(), initial.browserHash(), initial.providerId(), initial.nonce(), initial.verifier(), initial.expiresAt(),
+            OidcFlow.Mode.LINK, caller.id(), caller.authVersion(), "initiating-session", initial.configurationHash(), initial.returnPath());
+        prepareCallback(flow);
+        when(users.findSessionUser("initiating-session", NOW)).thenReturn(Optional.of(caller));
+        when(protocol.exchange(eq("company"), eq("authorization-code"), any(), eq(flow))).thenAnswer(_ -> {
+            now.set(NOW.plusSeconds(5));
+            return new OidcTokenValidator.Principal("https://idp.example", "subject");
+        });
+        when(repository.link(any(), eq(caller.authVersion()), eq("initiating-session"), eq(NOW.plusSeconds(5))))
+            .thenReturn(sessionSurvives ? Optional.of(linked) : Optional.empty());
+
+        var response = service.callback(request, "company");
+
+        verify(repository).link(any(), eq(caller.authVersion()), eq("initiating-session"), eq(NOW.plusSeconds(5)));
+        if (sessionSurvives) {
+            assertThat(response.header("Location")).endsWith("/ui/main/flows?sso=linked");
+            verify(identity).signIn(eq(request), eq(linked), any(), eq(true));
+        } else {
+            assertThat(response.header("Location")).endsWith("/ui/main/flows?sso=failed");
+            verify(identity, never()).signIn(any(), any(), any(), anyBoolean());
+        }
     }
 
     private OidcFlow begin() {

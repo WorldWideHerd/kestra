@@ -111,8 +111,19 @@
         form.value.email.length <= 256 && /^[^\s@:]+@[^\s@]+$/.test(form.value.email.trim()) &&
         (editing.value && !form.value.password || passwordValid.value && form.value.password.length <= 256))
 
+    let generation = 0
+
     async function loadData({page: current, size: count}: {page: number, size: number}) {
-        data.value = (await client.get<typeof data.value>(`${identityUrl()}/users?page=${current}&size=${count}`)).data
+        const request = ++generation
+        try {
+            const result = await client.get<typeof data.value>(`${identityUrl()}/users?page=${current}&size=${count}`)
+            if (request === generation) data.value = result.data
+        } catch (failure) {
+            if (request === generation) {
+                data.value = {...data.value, results: []}
+                throw failure
+            }
+        }
     }
 
     function paginate(paging: {page: number, size: number}) {

@@ -84,14 +84,26 @@
     const unlinkError = ref("")
     const selected = ref<ExternalBinding>()
 
+    let generation = 0
+
     async function loadData({page: current, size: count}: {page: number, size: number}) {
         if (!allowed.value) return
-        const [config, bindings] = await Promise.all([
-            client.get<unknown>(`${apiUrlWithoutTenants()}/configs/login`),
-            client.get<typeof data.value>(`${identityUrl()}/oidc/identities?page=${current}&size=${count}`),
-        ])
-        providers.value = readSsoProviders(config.data)
-        data.value = bindings.data
+        const request = ++generation
+        try {
+            const [config, bindings] = await Promise.all([
+                client.get<unknown>(`${apiUrlWithoutTenants()}/configs/login`),
+                client.get<typeof data.value>(`${identityUrl()}/oidc/identities?page=${current}&size=${count}`),
+            ])
+            if (request === generation) {
+                providers.value = readSsoProviders(config.data)
+                data.value = bindings.data
+            }
+        } catch (failure) {
+            if (request === generation) {
+                data.value = {...data.value, results: []}
+                throw failure
+            }
+        }
     }
 
     function paginate(paging: {page: number, size: number}) {

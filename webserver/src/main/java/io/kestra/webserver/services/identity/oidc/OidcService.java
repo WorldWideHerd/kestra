@@ -133,12 +133,13 @@ public class OidcService {
             LocalUser user;
             if (OidcFlow.Mode.LINK == flow.mode()) {
                 var binding = new ExternalIdentity(principal.issuer(), principal.subject(), providerId, caller.id(), clock.instant());
-                user = repository.link(binding, caller.authVersion()).orElseThrow(() -> new OidcException(OidcException.Reason.LINK_CONFLICT));
+                user = repository.link(binding, caller.authVersion(), flow.sessionHash(), clock.instant())
+                    .orElseThrow(() -> new OidcException(OidcException.Reason.LINK_CONFLICT));
                 account(request, AuditEvent.Action.IDENTITY_LINK, caller, user, "OidcService.link." + providerId);
             } else {
-                var binding = repository.findIdentity(principal.issuer(), principal.subject()).orElseThrow(() -> new OidcException(OidcException.Reason.NOT_LINKED));
-                user = users.findById(binding.userId()).filter(value -> !value.disabled() && !value.owner())
-                    .orElseThrow(() -> new OidcException(OidcException.Reason.ACCOUNT_UNAVAILABLE));
+                user = repository.findUserByIdentity(principal.issuer(), principal.subject())
+                    .orElseThrow(() -> new OidcException(OidcException.Reason.NOT_LINKED));
+                if (user.disabled() || user.owner()) throw new OidcException(OidcException.Reason.ACCOUNT_UNAVAILABLE);
             }
             String target = OidcFlow.Mode.LINK == flow.mode() ? withStatus(flow.returnPath(), "linked") : flow.returnPath();
             var response = signIn(request, user, HttpResponse.seeOther(configuration.uiUri(target)));

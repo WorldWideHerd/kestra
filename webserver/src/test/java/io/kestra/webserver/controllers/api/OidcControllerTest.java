@@ -11,6 +11,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +35,8 @@ import io.kestra.core.identity.OidcRepository;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.core.utils.IdUtils;
+import io.kestra.core.utils.Hashing;
+import io.kestra.jdbc.JooqDSLContextWrapper;
 import io.kestra.webserver.filter.TestAuthFilter;
 import io.kestra.webserver.services.identity.IdentityService;
 import io.kestra.webserver.services.BasicAuthService;
@@ -42,6 +47,7 @@ import io.micronaut.test.support.TestPropertyProvider;
 import io.micronaut.security.csrf.CsrfConfiguration;
 import io.micronaut.security.csrf.generator.CsrfTokenGenerator;
 import jakarta.inject.Inject;
+import org.jooq.impl.DSL;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -57,6 +63,7 @@ class OidcControllerTest implements TestPropertyProvider {
     @Inject IdentityService identity;
     @Inject IdentityRepository users;
     @Inject OidcRepository oidc;
+    @Inject JooqDSLContextWrapper database;
     @Inject AuditRepository audit;
     @Inject CsrfTokenGenerator<io.micronaut.http.HttpRequest<?>> csrfGenerator;
     @Inject CsrfConfiguration csrfConfiguration;
@@ -66,6 +73,7 @@ class OidcControllerTest implements TestPropertyProvider {
     @Override
     public Map<String, String> getProperties() {
         return Map.ofEntries(Map.entry("kestra.server.identity.enabled", "true"), Map.entry("kestra.server.identity.oidc.enabled", "true"),
+            Map.entry("kestra.server.identity.oidc.request-timeout", "PT15S"),
             Map.entry("kestra.server.identity.oidc.base-url", BASE), Map.entry("kestra.server.identity.oidc.allow-insecure-localhost", "true"),
             Map.entry("kestra.server.identity.oidc.max-starts-per-minute", "10000"), Map.entry("kestra.server.identity.oidc.providers.company.label", "Company SSO"),
             Map.entry("kestra.server.identity.oidc.providers.company.issuer", PROVIDER.issuer().toString()),
@@ -348,6 +356,63 @@ class OidcControllerTest implements TestPropertyProvider {
         var response = send("POST", "/api/v1/identity/oidc" + path, Map.of("currentPassword", PASSWORD), browser, headers, false);
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(oidc.findByUser(member.id(), 1, 25)).containsExactly(binding);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"logout", "logout-login", "expiry", "password", "grants", "role", "disabled", "other-logout"})
+    void shouldRecheckLinkAuthorityAfterTheProviderExchange(String change) throws Exception {
+        var browser = login(member.email(), PASSWORD);
+        var otherBrowser = change.equals("other-logout") ? login(member.email(), PASSWORD) : null;
+        String initiatingToken = browser.cookies.get(IdentityService.SESSION_COOKIE);
+        URI target = authorize(URI.create(json(linkStart(browser, PASSWORD, "/account/identity")).get("redirectUrl").toString()));
+        var exchanged = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        PROVIDER.token = authorization -> {
+            exchanged.countDown();
+            try {
+                if (!finish.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("The token exchange was not released.");
+            } catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(failure);
+            }
+            return PROVIDER.signed(PROVIDER.claims(authorization.nonce()));
+        };
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var pending = pool.submit(() -> callback(browser, target));
+            try {
+                assertThat(exchanged.await(10, TimeUnit.SECONDS)).isTrue();
+                switch (change) {
+                    case "logout", "logout-login" -> {
+                        assertThat(send("POST", "/api/v1/logout", Map.of(), browser).statusCode()).isEqualTo(204);
+                        if (change.equals("logout-login")) browser.accept(send("POST", "/api/v1/login", Map.of("username", member.email(), "password", PASSWORD), browser));
+                    }
+                    case "other-logout" -> assertThat(send("POST", "/api/v1/logout", Map.of(), otherBrowser).statusCode()).isEqualTo(204);
+                    case "expiry" -> database.transaction(config -> DSL.using(config).update(DSL.table(DSL.name("identity_sessions")))
+                        .set(DSL.field(DSL.name("expires_at"), Long.class), Clock.systemUTC().millis() - 1)
+                        .where(DSL.field(DSL.name("token_hash"), String.class).eq(Hashing.sha256Hex(initiatingToken))).execute());
+                    default -> identity.updateUser(owner, member.id(), member.name(), change.equals("disabled"), change.equals("password") ? "ChangedPassword1" : null,
+                        change.equals("role") ? LocalRole.EDITOR : member.role(), change.equals("grants") ? List.of("changed.team") : member.namespaces());
+                }
+                assertThat(pending.isDone()).isFalse();
+            } finally {
+                finish.countDown();
+            }
+            var response = pending.get(15, TimeUnit.SECONDS);
+            if (change.equals("other-logout")) {
+                assertThat(response.headers().firstValue("Location").orElseThrow()).contains("sso=linked");
+                assertThat(oidc.findByUser(member.id(), 1, 25)).hasSize(1);
+                browser.accept(response);
+                assertThat(send("GET", "/api/v1/identity/me", null, browser).statusCode()).isEqualTo(200);
+            } else {
+                assertThat(response.headers().firstValue("Location").orElseThrow()).contains("sso=failed");
+                assertThat(response.headers().allValues("Set-Cookie")).noneMatch(cookie -> cookie.startsWith(IdentityService.SESSION_COOKIE + "="));
+                assertThat(oidc.findByUser(member.id(), 1, 25)).isEmpty();
+                assertThat(users.findSessionUser(Hashing.sha256Hex(initiatingToken), Clock.systemUTC().instant())).isEmpty();
+                assertThat(audit.find("main", new AuditQuery(null, null, member.id(), null, AuditEvent.Category.ACCOUNT,
+                    AuditEvent.Action.IDENTITY_LINK, null, null, null), 1, 25)).isEmpty();
+                if (change.equals("logout-login")) assertThat(send("GET", "/api/v1/identity/me", null, browser).statusCode()).isEqualTo(200);
+            }
+        }
     }
 
     private LocalUser account(LocalRole role) {

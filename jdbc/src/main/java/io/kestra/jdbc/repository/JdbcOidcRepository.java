@@ -30,6 +30,7 @@ public class JdbcOidcRepository implements OidcRepository {
     private static final Table<?> FLOWS = DSL.table(DSL.name("identity_oidc_flows"));
     private static final Table<?> IDENTITIES = DSL.table(DSL.name("identity_external_identities"));
     private static final Table<?> USERS = DSL.table(DSL.name("identity_users"));
+    private static final Table<?> SESSIONS = DSL.table(DSL.name("identity_sessions"));
     private static final Field<String> STATE = text("state_hash");
     private static final Field<String> BROWSER = text("browser_hash");
     private static final Field<String> PROVIDER = text("provider_id");
@@ -90,6 +91,15 @@ public class JdbcOidcRepository implements OidcRepository {
     }
 
     @Override
+    public Optional<LocalUser> findUserByIdentity(String issuer, String subject) {
+        return database.transactionResult(config -> DSL.using(config).select(USERS.asterisk()).from(USERS)
+            .join(IDENTITIES).on(DSL.field(DSL.name("identity_users", "id"), String.class)
+                .eq(DSL.field(DSL.name("identity_external_identities", "user_id"), String.class)))
+            .where(DSL.field(DSL.name("identity_external_identities", "id"), String.class).eq(ExternalIdentity.key(issuer, subject)))
+            .fetchOptional().map(JdbcIdentityRepository::user));
+    }
+
+    @Override
     public ArrayListTotal<ExternalIdentity> findByUser(String userId, int page, int size) {
         long offset = ((long) page - 1) * size;
         if (page < 1 || size < 1 || size > 1000 || offset > Integer.MAX_VALUE) throw new IllegalArgumentException("The requested identity page is invalid.");
@@ -102,12 +112,16 @@ public class JdbcOidcRepository implements OidcRepository {
     }
 
     @Override
-    public Optional<LocalUser> link(ExternalIdentity identity, String expectedAuthVersion) {
+    public Optional<LocalUser> link(ExternalIdentity identity, String expectedAuthVersion, String sessionHash, Instant now) {
         try {
             return database.transactionResult(config -> {
                 var context = DSL.using(config);
                 var user = lockUser(context, identity.userId(), expectedAuthVersion);
                 if (user.isEmpty()) return Optional.empty();
+                var session = context.select(text("token_hash")).from(SESSIONS)
+                    .where(text("token_hash").eq(sessionHash)).and(USER_ID.eq(identity.userId()))
+                    .and(VERSION.eq(expectedAuthVersion)).and(EXPIRES.gt(now.toEpochMilli())).forUpdate().fetchOptional();
+                if (session.isEmpty()) return Optional.empty();
                 if (context.fetchExists(IDENTITIES, ID.eq(identity.id()).or(USER_ID.eq(identity.userId()).and(PROVIDER.eq(identity.providerId()))))) return Optional.empty();
                 context.insertInto(IDENTITIES).columns(ID, ISSUER, SUBJECT, PROVIDER, USER_ID, CREATED)
                     .values(identity.id(), identity.issuer(), identity.subject(), identity.providerId(), identity.userId(), identity.createdAt().toEpochMilli()).execute();

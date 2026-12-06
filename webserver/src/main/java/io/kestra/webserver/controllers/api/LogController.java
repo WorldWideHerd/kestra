@@ -206,6 +206,7 @@ public class LogController {
     @ExecuteOn(TaskExecutors.IO)
     @Delete(uri = "/{namespace}/{flowId}")
     @Operation(tags = { "Logs" }, summary = "Delete logs for a specific execution, taskrun or task")
+    @IdentityPermission(action = IdentityPermission.Action.WRITE)
     public void deleteLogsFromFlow(
         @Parameter(description = "The namespace") @PathVariable String namespace,
         @Parameter(description = "The flow identifier") @PathVariable String flowId,

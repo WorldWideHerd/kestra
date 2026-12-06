@@ -6,12 +6,15 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.jooq.impl.DSL;
 
 import io.kestra.core.identity.ExternalIdentity;
 import io.kestra.core.identity.IdentityRepository;
@@ -101,7 +104,7 @@ public abstract class AbstractJdbcOidcRepositoryTest {
         String oldToken = IdUtils.create();
         users.createSession(new LocalSession(oldToken, user.id(), user.authVersion(), NOW.plusSeconds(3600)));
         var binding = binding(user.id(), "Subject'_%\\Case", "company");
-        var linked = oidc.link(binding, user.authVersion()).orElseThrow();
+        var linked = link(binding, user.authVersion()).orElseThrow();
         assertThat(oidc.findIdentity(binding.issuer(), binding.subject())).contains(binding);
         assertThat(linked.authVersion()).isNotEqualTo(user.authVersion());
         assertThat(users.findSessionUser(oldToken, NOW)).isEmpty();
@@ -123,7 +126,7 @@ public abstract class AbstractJdbcOidcRepositoryTest {
     void shouldRejectUnavailableAccountsWithoutCreatingBindingsOrRotatingCredentials(String unavailable) {
         var user = user(LocalRole.VIEWER, unavailable.equals("owner"), unavailable.equals("disabled"));
         var binding = binding(unavailable.equals("missing") ? "missing" : user.id(), "subject", "company");
-        assertThat(oidc.link(binding, unavailable.equals("stale") ? "stale" : user.authVersion())).isEmpty();
+        assertThat(link(binding, unavailable.equals("stale") ? "stale" : user.authVersion())).isEmpty();
         assertThat(oidc.findIdentity(binding.issuer(), binding.subject())).isEmpty();
         assertThat(users.findById(user.id())).contains(user);
     }
@@ -133,9 +136,9 @@ public abstract class AbstractJdbcOidcRepositoryTest {
         var first = user(LocalRole.EDITOR, false, false);
         var second = user(LocalRole.VIEWER, false, false);
         var binding = binding(first.id(), "subject", "company");
-        var linked = oidc.link(binding, first.authVersion()).orElseThrow();
-        assertThat(oidc.link(new ExternalIdentity(binding.issuer(), binding.subject(), "alias", second.id(), NOW), second.authVersion())).isEmpty();
-        assertThat(oidc.link(new ExternalIdentity(binding.issuer(), "another-subject", "company", first.id(), NOW), linked.authVersion())).isEmpty();
+        var linked = link(binding, first.authVersion()).orElseThrow();
+        assertThat(link(new ExternalIdentity(binding.issuer(), binding.subject(), "alias", second.id(), NOW), second.authVersion())).isEmpty();
+        assertThat(link(new ExternalIdentity(binding.issuer(), "another-subject", "company", first.id(), NOW), linked.authVersion())).isEmpty();
         assertThat(oidc.findIdentity(binding.issuer(), binding.subject())).contains(binding);
         assertThat(users.findById(second.id())).contains(second);
         assertThat(users.findById(first.id())).contains(linked);
@@ -146,7 +149,7 @@ public abstract class AbstractJdbcOidcRepositoryTest {
     void shouldNotRemoveABindingWithAnUnauthorizedOrStaleRequest(String mismatch) {
         var user = user(LocalRole.VIEWER, false, false);
         var binding = binding(user.id(), "subject", "company");
-        var linked = oidc.link(binding, user.authVersion()).orElseThrow();
+        var linked = link(binding, user.authVersion()).orElseThrow();
         if (mismatch.equals("disabled") || mismatch.equals("owner")) {
             var updated = new LocalUser(linked.id(), linked.email(), linked.name(), linked.passwordSalt(), linked.passwordHash(), linked.authVersion(),
                 mismatch.equals("owner"), mismatch.equals("disabled"), linked.createdAt(), linked.role(), linked.namespaces());
@@ -167,8 +170,8 @@ public abstract class AbstractJdbcOidcRepositoryTest {
         var second = user(LocalRole.VIEWER, false, false);
         var a = new ExternalIdentity(issuer, "Subject", "company", first.id(), NOW);
         var b = new ExternalIdentity(issuer, "subject", "company", second.id(), NOW);
-        assertThat(oidc.link(a, first.authVersion())).isPresent();
-        assertThat(oidc.link(b, second.authVersion())).isPresent();
+        assertThat(link(a, first.authVersion())).isPresent();
+        assertThat(link(b, second.authVersion())).isPresent();
         assertThat(oidc.findIdentity(issuer, "Subject")).contains(a);
         assertThat(oidc.findIdentity(issuer, "subject")).contains(b);
         assertThat(oidc.findIdentity(issuer.toUpperCase(), "Subject")).isEmpty();
@@ -179,8 +182,8 @@ public abstract class AbstractJdbcOidcRepositoryTest {
         var user = user(LocalRole.VIEWER, false, false);
         var first = binding(user.id(), "first", "first");
         var second = binding(user.id(), "second", "second");
-        var linked = oidc.link(first, user.authVersion()).orElseThrow();
-        oidc.link(second, linked.authVersion()).orElseThrow();
+        var linked = link(first, user.authVersion()).orElseThrow();
+        link(second, linked.authVersion()).orElseThrow();
         var expected = java.util.stream.Stream.of(first, second).sorted(java.util.Comparator.comparing(ExternalIdentity::id)).toList();
         assertThat(oidc.findByUser(user.id(), 1, 1)).containsExactly(expected.getFirst());
         assertThat(oidc.findByUser(user.id(), 2, 1)).containsExactly(expected.getLast());
@@ -217,8 +220,8 @@ public abstract class AbstractJdbcOidcRepositoryTest {
         var ready = new CountDownLatch(2);
         var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var a = pool.submit(() -> {ready.countDown(); assertThat(start.await(10, TimeUnit.SECONDS)).isTrue(); return oidc.link(one, first.authVersion());});
-            var b = pool.submit(() -> {ready.countDown(); assertThat(start.await(10, TimeUnit.SECONDS)).isTrue(); return oidc.link(two, second.authVersion());});
+            var a = pool.submit(() -> {ready.countDown(); assertThat(start.await(10, TimeUnit.SECONDS)).isTrue(); return link(one, first.authVersion());});
+            var b = pool.submit(() -> {ready.countDown(); assertThat(start.await(10, TimeUnit.SECONDS)).isTrue(); return link(two, second.authVersion());});
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             var resultA = a.get(15, TimeUnit.SECONDS);
@@ -233,6 +236,154 @@ public abstract class AbstractJdbcOidcRepositoryTest {
                 assertThat(oidc.findByUser(loser.id(), 1, 25)).isEmpty();
             }
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(LocalRole.class)
+    void shouldResolveTheBindingAndCredentialSnapshotWithoutRevivingItAfterUnlinkOrReassignment(LocalRole role) {
+        var first = user(role, false, false);
+        var binding = binding(first.id(), "subject", "company");
+        var linked = link(binding, first.authVersion()).orElseThrow();
+        var snapshot = oidc.findUserByIdentity(binding.issuer(), binding.subject()).orElseThrow();
+        assertThat(snapshot).isEqualTo(linked);
+        var unlinked = oidc.unlink(first.id(), binding.id(), linked.authVersion()).orElseThrow();
+        assertThat(oidc.findUserByIdentity(binding.issuer(), binding.subject())).isEmpty();
+        String oldToken = IdUtils.create();
+        users.createSession(new LocalSession(oldToken, snapshot.id(), snapshot.authVersion(), NOW.plusSeconds(60)));
+        assertThat(users.findSessionUser(oldToken, NOW)).isEmpty();
+        assertThat(users.findById(first.id())).contains(unlinked);
+
+        var second = user(LocalRole.VIEWER, false, false);
+        var rebound = link(new ExternalIdentity(binding.issuer(), binding.subject(), binding.providerId(), second.id(), NOW), second.authVersion()).orElseThrow();
+        assertThat(oidc.findUserByIdentity(binding.issuer(), binding.subject())).contains(rebound);
+        assertThat(users.findSessionUser(oldToken, NOW)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"issuer", "subject", "issuer-case", "subject-case"})
+    void shouldNotResolveAnotherExternalIdentity(String mismatch) {
+        var user = user(LocalRole.EDITOR, false, false);
+        var binding = binding(user.id(), "Subject'_%\\Case", "company");
+        var linked = link(binding, user.authVersion()).orElseThrow();
+        assertThat(oidc.findUserByIdentity(binding.issuer(), binding.subject())).contains(linked);
+        assertThat(oidc.findUserByIdentity(mismatch.equals("issuer") ? "https://missing.example" : mismatch.equals("issuer-case") ? binding.issuer().toUpperCase() : binding.issuer(),
+            mismatch.equals("subject") ? "missing" : mismatch.equals("subject-case") ? binding.subject().toLowerCase() : binding.subject())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"password", "grants", "role", "disabled"})
+    void shouldResolveTheCurrentAccountWhileKeepingPreviouslyResolvedCredentialsRevocable(String change) {
+        var user = user(LocalRole.VIEWER, false, false);
+        var binding = binding(user.id(), "subject", "company");
+        var linked = link(binding, user.authVersion()).orElseThrow();
+        var snapshot = oidc.findUserByIdentity(binding.issuer(), binding.subject()).orElseThrow();
+        var updated = new LocalUser(linked.id(), linked.email(), linked.name(), linked.passwordSalt(), change.equals("password") ? "changed-hash" : linked.passwordHash(),
+            IdUtils.create(), false, change.equals("disabled"), linked.createdAt(), change.equals("role") ? LocalRole.EDITOR : linked.role(),
+            change.equals("grants") ? List.of("changed.team") : linked.namespaces());
+        assertThat(users.update(updated, linked.authVersion())).isTrue();
+        assertThat(oidc.findUserByIdentity(binding.issuer(), binding.subject())).contains(updated);
+        String token = IdUtils.create();
+        users.createSession(new LocalSession(token, snapshot.id(), snapshot.authVersion(), NOW.plusSeconds(60)));
+        assertThat(users.findSessionUser(token, NOW)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "revoked", "other-user", "stale-version", "expired"})
+    void shouldRejectAnInvalidInitiatingSessionWithoutChangingTheAccountOrBinding(String invalid) {
+        var user = user(LocalRole.EDITOR, false, false);
+        var binding = binding(user.id(), "subject", "company");
+        String token = IdUtils.create();
+        if (!invalid.equals("missing")) {
+            var sessionUser = invalid.equals("other-user") ? user(LocalRole.EDITOR, false, false) : user;
+            users.createSession(new LocalSession(token, sessionUser.id(), invalid.equals("stale-version") ? "stale" : user.authVersion(),
+                invalid.equals("expired") ? NOW : NOW.plusSeconds(60)));
+            if (invalid.equals("revoked")) users.deleteSession(token);
+        }
+        assertThat(oidc.link(binding, user.authVersion(), token, NOW)).isEmpty();
+        assertThat(users.findById(user.id())).contains(user);
+        assertThat(oidc.findIdentity(binding.issuer(), binding.subject())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "unknown-session"})
+    void shouldFailClosedWithoutAnInitiatingSessionHash(String token) {
+        var user = user(LocalRole.VIEWER, false, false);
+        var binding = binding(user.id(), "subject", "company");
+        assertThat(oidc.link(binding, user.authVersion(), token, NOW)).isEmpty();
+        assertThat(users.findById(user.id())).contains(user);
+        assertThat(oidc.findUserByIdentity(binding.issuer(), binding.subject())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0, 1})
+    void shouldRequireTheInitiatingSessionToBeUnexpiredAtTheLinkCommit(long deltaMillis) {
+        var user = user(LocalRole.VIEWER, false, false);
+        var binding = binding(user.id(), "subject", "company");
+        String token = IdUtils.create();
+        users.createSession(new LocalSession(token, user.id(), user.authVersion(), NOW));
+        var linked = oidc.link(binding, user.authVersion(), token, NOW.plusMillis(deltaMillis));
+        assertThat(linked.isPresent()).isEqualTo(deltaMillis < 0);
+        assertThat(oidc.findIdentity(binding.issuer(), binding.subject()).isPresent()).isEqualTo(deltaMillis < 0);
+        if (deltaMillis >= 0) assertThat(users.findById(user.id())).contains(user);
+    }
+
+    @Test
+    void shouldKeepOtherSessionsFromReplacingARevokedInitiatingSession() {
+        var user = user(LocalRole.VIEWER, false, false);
+        var binding = binding(user.id(), "subject", "company");
+        String initiating = IdUtils.create();
+        String other = IdUtils.create();
+        users.createSession(new LocalSession(initiating, user.id(), user.authVersion(), NOW.plusSeconds(60)));
+        users.createSession(new LocalSession(other, user.id(), user.authVersion(), NOW.plusSeconds(60)));
+        users.deleteSession(initiating);
+        assertThat(oidc.link(binding, user.authVersion(), initiating, NOW)).isEmpty();
+        assertThat(users.findSessionUser(other, NOW)).contains(user);
+        assertThat(oidc.link(binding, user.authVersion(), other, NOW)).isPresent();
+    }
+
+    @Test
+    void shouldSerializeLinkingWithAnUncommittedLogoutOnTheInitiatingSession() throws Exception {
+        var user = user(LocalRole.VIEWER, false, false);
+        var binding = binding(user.id(), "subject", "company");
+        String token = IdUtils.create();
+        users.createSession(new LocalSession(token, user.id(), user.authVersion(), NOW.plusSeconds(60)));
+        var deleted = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var logout = pool.submit(() -> database.transaction(config -> {
+                DSL.using(config).deleteFrom(DSL.table(DSL.name("identity_sessions")))
+                    .where(DSL.field(DSL.name("token_hash"), String.class).eq(token)).execute();
+                deleted.countDown();
+                try {
+                    if (!commit.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("The logout was not released.");
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(failure);
+                }
+            }));
+            try {
+                assertThat(deleted.await(10, TimeUnit.SECONDS)).isTrue();
+                var linking = pool.submit(() -> oidc.link(binding, user.authVersion(), token, NOW));
+                try {
+                    assertThatThrownBy(() -> linking.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                } finally {
+                    commit.countDown();
+                }
+                logout.get(10, TimeUnit.SECONDS);
+                assertThat(linking.get(10, TimeUnit.SECONDS)).isEmpty();
+                assertThat(users.findById(user.id())).contains(user);
+                assertThat(oidc.findIdentity(binding.issuer(), binding.subject())).isEmpty();
+            } finally {
+                commit.countDown();
+            }
+        }
+    }
+
+    private java.util.Optional<LocalUser> link(ExternalIdentity binding, String version) {
+        String token = IdUtils.create();
+        users.findById(binding.userId()).ifPresent(user -> users.createSession(new LocalSession(token, user.id(), version, NOW.plusSeconds(3600))));
+        return oidc.link(binding, version, token, NOW);
     }
 
     private LocalUser user(LocalRole role, boolean owner, boolean disabled) {

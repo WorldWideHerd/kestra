@@ -11,6 +11,7 @@ import io.kestra.core.identity.LocalUser;
 import io.kestra.core.models.AccessScope;
 import io.kestra.core.models.QueryFilter;
 import io.kestra.webserver.controllers.domain.IdWithNamespace;
+import io.kestra.webserver.controllers.api.ExecutionController.SetLabelsByIdsRequest;
 import io.kestra.webserver.controllers.api.TriggerController.ApiTriggerId;
 import io.kestra.webserver.controllers.api.TriggerController.ApiCreateBackfillRequest;
 import io.kestra.webserver.controllers.api.TriggerController.ApiDisableTriggerRequest;
@@ -114,11 +115,19 @@ public class IdentityPermissionInterceptor implements MethodInterceptor<Object, 
                 }
             }
             case EXECUTION_IDS -> {
-                for (Object value : (List<?>) arguments.get("executionsId")) {
-                    checkExecution(policy, user, write, (String) value);
-                }
                 if (write && AccessScope.Kind.DENY_ALL == policy.scope(user, true).kind()) {
                     IdentityAuthorizationService.forbidden();
+                }
+                Object body = arguments.get(context.stringValue(IdentityPermission.class, "body").orElse("request"));
+                Object ids = body instanceof SetLabelsByIdsRequest request ? request.executionsId() : arguments.get("executionsId");
+                if (!(ids instanceof List<?> targets)) {
+                    throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Execution ids are required.");
+                }
+                for (Object value : targets) {
+                    if (!(value instanceof String id) || id.isBlank()) {
+                        throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Each execution id must be a non-empty string.");
+                    }
+                    checkExecution(policy, user, write, id);
                 }
             }
             case TRIGGER_BODY -> {
