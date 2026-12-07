@@ -58,6 +58,16 @@ function recordHash(inputs, hashFile) {
     writeFileSync(hashFile, hashInputs(inputs))
 }
 
+/** Record the lockfile after a successful external dependency installation. @param {string} uiRoot */
+export function recordDepsInstalled(uiRoot) {
+    const lockFile = path.join(uiRoot, "package-lock.json")
+    const modules = path.join(uiRoot, "node_modules")
+    if (!existsSync(lockFile) || !existsSync(modules) || !statSync(modules).isDirectory()) {
+        throw new Error("Cannot record dependency installation without package-lock.json and a node_modules directory.")
+    }
+    recordHash([lockFile], path.join(modules, ".ensure-sdk-lock-hash"))
+}
+
 
 /**
  * Runs `npm install` in uiRoot when its node_modules is out of sync with package-lock.json —
@@ -67,7 +77,7 @@ function recordHash(inputs, hashFile) {
  * based, for the same reason as hashInputs above.
  * @param {string} uiRoot 
  */
-function ensureDepsInstalled(uiRoot) {
+export function ensureDepsInstalled(uiRoot) {
     const lockFile = path.join(uiRoot, "package-lock.json")
     if (!existsSync(lockFile)) return
     const marker = path.join(uiRoot, "node_modules/.ensure-sdk-lock-hash")
@@ -75,7 +85,7 @@ function ensureDepsInstalled(uiRoot) {
 
     console.log(`[ensure-sdk] Dependencies in ${uiRoot} are missing or out of sync with package-lock.json — running npm install.`)
     run("npm install", uiRoot)
-    recordHash([lockFile], marker)
+    recordDepsInstalled(uiRoot)
 }
 
 
@@ -162,7 +172,12 @@ export function checkSpecAndGenerate(uiRoot) {
 // Only run as CLI when executed directly — not when EE's ensure-sdk.mjs imports these functions.
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const uiRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
-    if (process.argv.includes("--check-spec")) {
+    if (process.argv.includes("--record-install")) {
+        if (process.argv.includes("--check-spec")) {
+            throw new Error("Use --record-install separately from --check-spec.")
+        }
+        recordDepsInstalled(uiRoot)
+    } else if (process.argv.includes("--check-spec")) {
         checkSpecAndGenerate(uiRoot)
     } else {
         ensureSdkBundled(uiRoot)

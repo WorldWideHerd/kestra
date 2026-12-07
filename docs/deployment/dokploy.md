@@ -44,6 +44,8 @@ Build from a normal Git checkout, as Dokploy does. The UI build needs Git histor
 
 The server runs as the non-root `kestra` user, with no added Linux capabilities or host Docker socket. Built-in core tasks work without Docker access. External plugins are not bundled: install the plugins needed by your flows in a derived image/build rather than depending on changes made inside a running container. Docker task runners additionally need an explicitly configured Docker endpoint and shared task working directories; the base deployment does not configure those. Standalone managed-secret resolution does not need separate worker/controller TLS settings. See [managed secrets](../architecture/MANAGED_SECRETS.md) before separating workers.
 
+After `npm ci` succeeds, the Dockerfile runs `node scripts/ensure-sdk.mjs --record-install` to record the installed lockfile hash. The SDK prebuild hook can then bundle the SDK without running a redundant `npm install`. Lockfile changes still trigger the normal dependency refresh. Use the record command only immediately after a successful external installation.
+
 ## Registry connectivity
 
 If the build fails while loading metadata for `public.ecr.aws` with a TLS handshake timeout, the Docker daemon could not reach that registry before compilation started. Select a reachable registry by adding this optional variable in Dokploy's **Environment**, then redeploy:

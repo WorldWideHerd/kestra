@@ -291,6 +291,9 @@ class DeploymentTests(unittest.TestCase):
         cls.override.write_text('services:\n  kestra:\n    stop_grace_period: 15s\n    ports:\n      - "127.0.0.1:0:8080"\n', encoding="utf-8")
         cls.addClassCleanup(cls.cleanup)
         cls.compose("build", "kestra", timeout=2400, log=REPORT / "integration-build.log")
+        build_log = (REPORT / "integration-build.log").read_text(encoding="utf-8", errors="replace")
+        if "[ensure-sdk] Dependencies in " in build_log:
+            raise AssertionError("The SDK hook redundantly installed dependencies after npm ci")
         cls.compose("up", "-d", "--no-build", timeout=180, log=REPORT / "up.log")
         cls.wait_ready()
         cls.owner = cls.signed_in()

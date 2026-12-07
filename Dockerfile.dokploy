@@ -9,7 +9,8 @@ WORKDIR /src/ui
 COPY .git/ /src/.git/
 COPY ui/ ./
 RUN --mount=type=cache,id=kestra-dokploy-npm,target=/root/.npm \
-    git --version && npm install --global npm@11.16.0 && npm ci && npm run build
+    git --version && npm install --global npm@11.16.0 && npm ci \
+    && node scripts/ensure-sdk.mjs --record-install && npm run build
 
 FROM ${JAVA_BUILD_IMAGE} AS backend-build
 WORKDIR /src
