@@ -1,0 +1,93 @@
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        if [ "$$(printf '%s' "$$POSTGRES_PASSWORD" | tr -d '\r\n')" != "$$POSTGRES_PASSWORD" ]; then
+          printf '%s\n' 'POSTGRES_PASSWORD must be a single line.' >&2
+          exit 1
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["postgres"]
+    environment:
+      POSTGRES_DB: kestra
+      POSTGRES_USER: kestra
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Dokploy Environment}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  kestra:
+    build:
+      context: .
+      dockerfile: Dockerfile.dokploy
+    restart: unless-stopped
+    stop_grace_period: 6m
+    command: ["server", "standalone"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8080"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - kestra-data:/app/storage
+    environment:
+      KESTRA_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Dokploy Environment}
+      KESTRA_PUBLIC_URL: ${KESTRA_PUBLIC_URL:?Set KESTRA_PUBLIC_URL to your public HTTPS URL}
+      KESTRA_OWNER_EMAIL: ${KESTRA_OWNER_EMAIL:?Set KESTRA_OWNER_EMAIL for the initial owner}
+      KESTRA_OWNER_PASSWORD: ${KESTRA_OWNER_PASSWORD:?Set KESTRA_OWNER_PASSWORD for the initial owner}
+      MANAGED_SECRET_KEY: ${MANAGED_SECRET_KEY:?Set MANAGED_SECRET_KEY to a Base64-encoded random 32-byte key}
+      KESTRA_COOKIES_SECURE: ${KESTRA_COOKIES_SECURE:-true}
+      KESTRA_CONFIGURATION: |
+        datasources:
+          postgres:
+            url: jdbc:postgresql://postgres:5432/kestra
+            driverClassName: org.postgresql.Driver
+            username: kestra
+            password: $${KESTRA_POSTGRES_PASSWORD}
+        kestra:
+          url: $${KESTRA_PUBLIC_URL}
+          repository:
+            type: postgres
+          queue:
+            type: postgres
+          storage:
+            type: local
+            local:
+              base-path: /app/storage
+          tasks:
+            tmp-dir:
+              path: /tmp/kestra-wd/tmp
+          server:
+            identity:
+              enabled: true
+              session-ttl: PT8H
+            basic-auth:
+              username: $${KESTRA_OWNER_EMAIL}
+              password: $${KESTRA_OWNER_PASSWORD}
+          webserver:
+            cookies:
+              secure: $${KESTRA_COOKIES_SECURE}
+          secret:
+            store:
+              enabled: true
+              encryption:
+                active-key: primary
+                keys:
+                  primary: $${MANAGED_SECRET_KEY}
+
+volumes:
+  postgres-data:
+  kestra-data:

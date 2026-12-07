@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+
+ARG NODE_IMAGE=node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+ARG JAVA_BUILD_IMAGE=eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f
+ARG RUNTIME_IMAGE=ghcr.io/kestra-io/kestra-base:latest-slim@sha256:f71b1df0eb704e72e52de060de71c24c7f96e148c4bc2f91bcafb72842a204e6
+
+FROM ${NODE_IMAGE} AS ui-build
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src/ui
+COPY .git/ /src/.git/
+COPY ui/ ./
+RUN --mount=type=cache,id=kestra-dokploy-npm,target=/root/.npm \
+    npm install --global npm@11.16.0 && npm ci && npm run build
+
+FROM ${JAVA_BUILD_IMAGE} AS backend-build
+WORKDIR /src
+COPY . .
+COPY --from=ui-build /src/webserver/src/main/resources/ui/ webserver/src/main/resources/ui/
+RUN --mount=type=cache,id=kestra-dokploy-gradle,target=/root/.gradle \
+    chmod +x gradlew \
+    && ./gradlew --no-daemon --console=plain --max-workers=2 -Dorg.gradle.parallel=false writeExecutableJar \
+    && cp build/executable/kestra-* /tmp/kestra
+
+FROM ${RUNTIME_IMAGE} AS runtime
+ENV PATH="/app/.venv/bin:$PATH" \
+    KESTRA_CONFIGURATION_PATH=/app/confs
+COPY --from=backend-build --chown=kestra:kestra --chmod=755 /tmp/kestra /app/kestra
+COPY --chown=kestra:kestra --chmod=755 docker/usr/local/bin/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN mkdir -p /app/confs /app/plugins /app/storage /tmp/kestra-wd/tmp \
+    && chown -R kestra:kestra /app /tmp/kestra-wd \
+    && chmod 700 /app/confs
+USER kestra
+WORKDIR /app
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=12 \
+    CMD curl --fail --silent http://127.0.0.1:8080/ping || exit 1
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["server", "standalone"]
