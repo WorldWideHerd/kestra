@@ -76,9 +76,6 @@ services:
             identity:
               enabled: true
               session-ttl: PT8H
-            basic-auth:
-              username: $${KESTRA_OWNER_EMAIL}
-              password: $${KESTRA_OWNER_PASSWORD}
           webserver:
             cookies:
               secure: $${KESTRA_COOKIES_SECURE}

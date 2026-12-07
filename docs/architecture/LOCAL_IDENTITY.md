@@ -14,7 +14,11 @@ The default is disabled, preserving existing Basic Authentication. Session lifet
 
 ## Initial owner and accounts
 
-When an existing Basic Authentication account is present, its salted password hash is imported once as the identity owner. Its email is normalized to lowercase. Subsequent Basic Authentication configuration changes do not overwrite that identity account. Without an existing account, the setup screen creates the first owner. Database uniqueness makes competing setup requests safe across webservers.
+Set `KESTRA_OWNER_EMAIL` and `KESTRA_OWNER_PASSWORD` to create the initial owner during startup, without using the setup screen. These variables bind to `kestra.owner.email` and `kestra.owner.password`; supply both or neither. Invalid or incomplete credentials stop startup when no owner exists. Keep bootstrap credentials outside Git. Existing owners, including changed passwords, are preserved across restarts even if the bootstrap values change.
+
+In standalone and webserver mode, these credentials also preserve the default task SDK authentication previously inherited from Basic Authentication. Explicit `kestra.tasks.sdk.authentication` settings take precedence. Update SDK credentials separately if the owner's password changes, or configure a scoped service-account token.
+
+When no owner environment variables are supplied and an existing Basic Authentication account is present, its salted password hash is imported once as the identity owner. Its email is normalized to lowercase. Subsequent Basic Authentication configuration changes do not overwrite that identity account. Without an existing account or configured credentials, the setup screen creates the first owner. Database uniqueness makes competing bootstrap and setup requests safe across webservers.
 
 Sign in with the owner's existing email/password and select **IAM** in the sidebar or Kestra account menu to create accounts, reset their passwords, or disable them. The owner cannot be disabled through this API. Each account can change its own password from the account menu by supplying its current password. Passwords require 8–256 characters, including uppercase and lowercase letters and a digit.
 

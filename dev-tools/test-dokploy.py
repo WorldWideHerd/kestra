@@ -33,7 +33,7 @@ def environment():
         "POSTGRES_PASSWORD": "Db Aa1!$:#\"'\\" + secrets.token_hex(12),
         "KESTRA_PUBLIC_URL": "https://kestra.example.test/",
         "KESTRA_OWNER_EMAIL": "owner@dokploy.test",
-        "KESTRA_OWNER_PASSWORD": "Owner Aa1!$:#\"'\\" + secrets.token_hex(12),
+        "KESTRA_OWNER_PASSWORD": "Owner Aa1!$:#\"'\\${NOT_AN_ENV_VAR}" + secrets.token_hex(12),
         "MANAGED_SECRET_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
     })
     return result
@@ -113,7 +113,15 @@ class ComposeTests(unittest.TestCase):
                             ("MANAGED_SECRET_KEY", env["MANAGED_SECRET_KEY"])):
             self.assertEqual(runtime[name], value.replace("$", "$$"))
             self.assertNotIn(value, runtime["KESTRA_CONFIGURATION"])
-            self.assertIn("$${" + name + "}", runtime["KESTRA_CONFIGURATION"])
+            if name != "KESTRA_OWNER_PASSWORD":
+                self.assertIn("$${" + name + "}", runtime["KESTRA_CONFIGURATION"])
+
+    def test_owner_bootstrap_uses_runtime_environment_without_legacy_basic_auth(self):
+        env = environment()
+        runtime = json.loads(model(env).stdout)["services"]["kestra"]["environment"]
+        self.assertEqual(runtime["KESTRA_OWNER_EMAIL"], env["KESTRA_OWNER_EMAIL"])
+        self.assertEqual(runtime["KESTRA_OWNER_PASSWORD"], env["KESTRA_OWNER_PASSWORD"].replace("$", "$$"))
+        self.assertNotIn("basic-auth:", runtime["KESTRA_CONFIGURATION"])
 
     def test_secure_cookies_are_default_and_local_http_is_explicit(self):
         env = environment()
@@ -398,6 +406,9 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('version "25', version.stderr)
 
     def test_owner_bootstrap_and_authentication_failures(self):
+        status, _, data = Client(self.base).request("GET", "/api/v1/configs/login")
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(data)["isBasicAuthInitialized"])
         me, _ = self.result(self.owner, "GET", "/api/v1/identity/me")
         self.assertTrue(me["owner"])
         self.assertEqual(me["role"], "ADMIN")

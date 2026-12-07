@@ -38,7 +38,10 @@ try {
         }
     });
     await page.goto("/", {waitUntil: "domcontentloaded"});
+    await expect(page).toHaveURL(/\/login(?:\?|$)/, {timeout: 30000});
     const uiURL = new URL("./", page.url());
+    await page.goto(new URL("setup", uiURL).href, {waitUntil: "domcontentloaded"});
+    await expect(page).toHaveURL(/\/login(?:\?|$)/, {timeout: 30000});
     await page.locator("input[name=username]").fill(process.env.KESTRA_OWNER_EMAIL);
     await page.locator("input[name=password]").fill(process.env.KESTRA_OWNER_PASSWORD);
     const login = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/login");

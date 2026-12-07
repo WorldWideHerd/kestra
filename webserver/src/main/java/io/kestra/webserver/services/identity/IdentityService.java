@@ -30,6 +30,7 @@ import io.kestra.core.utils.IdUtils;
 import io.kestra.webserver.configuration.CookiesConfiguration;
 import io.kestra.webserver.services.BasicAuthService;
 
+import io.micronaut.context.annotation.Context;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
@@ -37,10 +38,10 @@ import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.cookie.Cookie;
 import io.micronaut.http.cookie.SameSite;
 import io.micronaut.http.exceptions.HttpStatusException;
+import jakarta.annotation.PostConstruct;
 import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 
-@Singleton
+@Context
 @Requires(property = "kestra.server.identity.enabled", value = "true")
 @Requires(property = "micronaut.security.enabled", notEquals = "true")
 @Requires(property = "kestra.server-type", pattern = "WEBSERVER|STANDALONE")
@@ -64,11 +65,12 @@ public class IdentityService {
         .maximumSize(10_000).expireAfterWrite(Duration.ofMinutes(1)).build();
     private volatile boolean initialized;
     private final Optional<ServiceAccountService> serviceAccounts;
+    private final OwnerBootstrapConfiguration ownerBootstrap;
 
     @Inject
     public IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies,
-        Optional<AuditService> audit, Optional<ServiceAccountService> serviceAccounts) {
-        this(repository, legacyAuth, configuration, cookies, Clock.systemUTC(), audit, serviceAccounts);
+        Optional<AuditService> audit, Optional<ServiceAccountService> serviceAccounts, OwnerBootstrapConfiguration ownerBootstrap) {
+        this(repository, legacyAuth, configuration, cookies, Clock.systemUTC(), audit, serviceAccounts, ownerBootstrap);
     }
 
     public IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Optional<AuditService> audit) {
@@ -89,6 +91,11 @@ public class IdentityService {
 
     IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Clock clock,
         Optional<AuditService> audit, Optional<ServiceAccountService> serviceAccounts) {
+        this(repository, legacyAuth, configuration, cookies, clock, audit, serviceAccounts, new OwnerBootstrapConfiguration(null, null));
+    }
+
+    IdentityService(IdentityRepository repository, BasicAuthService legacyAuth, IdentityConfiguration configuration, CookiesConfiguration cookies, Clock clock,
+        Optional<AuditService> audit, Optional<ServiceAccountService> serviceAccounts, OwnerBootstrapConfiguration ownerBootstrap) {
         this.repository = repository;
         this.legacyAuth = legacyAuth;
         this.configuration = configuration;
@@ -96,6 +103,12 @@ public class IdentityService {
         this.clock = clock;
         this.audit = audit;
         this.serviceAccounts = serviceAccounts;
+        this.ownerBootstrap = ownerBootstrap;
+    }
+
+    @PostConstruct
+    void bootstrapOwner() {
+        isInitialized();
     }
 
     public boolean isInitialized() {
@@ -105,6 +118,26 @@ public class IdentityService {
         if (repository.findById(OWNER_ID).isPresent()) {
             initialized = true;
             return true;
+        }
+        if (ownerBootstrap.isConfigured()) {
+            LocalUser owner;
+            try {
+                String email = normalizeEmail(ownerBootstrap.email());
+                owner = newUser(OWNER_ID, email, email, ownerBootstrap.password(), true);
+            } catch (ValidationErrorException failure) {
+                throw new IllegalStateException("Invalid owner bootstrap settings. Set KESTRA_OWNER_EMAIL to a valid email address and KESTRA_OWNER_PASSWORD to 8 to 256 characters including uppercase and lowercase letters and a number.");
+            }
+            if (repository.create(owner)) {
+                audit.ifPresent(service -> service.account(AuditEvent.Action.CREATE, null, null, owner, false));
+            }
+            initialized = repository.findById(OWNER_ID).isPresent();
+            if (!initialized) {
+                throw new IllegalStateException("The configured owner could not be created. Check for an existing account with the same email address.");
+            }
+            return true;
+        }
+        if (legacyAuth.isManagedByConfig() && !legacyAuth.validationErrors().isEmpty()) {
+            throw new IllegalStateException("Invalid owner bootstrap settings in kestra.server.basic-auth. Configure a valid email address and a password containing 8 to 256 characters including uppercase and lowercase letters and a number.");
         }
         var legacy = legacyAuth.credentials();
         if (legacy != null && legacy.getPassword().startsWith("$2")) {
