@@ -27,7 +27,7 @@ REQUIRED = ("POSTGRES_PASSWORD", "KESTRA_PUBLIC_URL", "KESTRA_OWNER_EMAIL",
 
 def environment():
     result = os.environ.copy()
-    for key in REQUIRED + ("KESTRA_COOKIES_SECURE", "COMPOSE_FILE", "COMPOSE_PROFILES", "COMPOSE_PROJECT_NAME"):
+    for key in REQUIRED + ("KESTRA_COOKIES_SECURE", "DOKPLOY_NODE_IMAGE", "COMPOSE_FILE", "COMPOSE_PROFILES", "COMPOSE_PROJECT_NAME"):
         result.pop(key, None)
     result.update({
         "POSTGRES_PASSWORD": "Db Aa1!$:#\"'\\" + secrets.token_hex(12),
@@ -60,6 +60,26 @@ def model(env):
 
 
 class ComposeTests(unittest.TestCase):
+    def test_default_node_builder_matches_the_pinned_dockerfile_default(self):
+        dockerfile = (ROOT / "Dockerfile.dokploy").read_text(encoding="utf-8")
+        default = re.search(r"^ARG NODE_IMAGE=(.+)$", dockerfile, re.MULTILINE).group(1).strip()
+        for value in (None, ""):
+            with self.subTest(override=value):
+                env = environment()
+                if value is not None:
+                    env["DOKPLOY_NODE_IMAGE"] = value
+                config = json.loads(model(env).stdout)
+                self.assertEqual(config["services"]["kestra"]["build"]["args"]["NODE_IMAGE"], default)
+
+    def test_node_registry_override_is_a_build_argument_only(self):
+        env = environment()
+        env["DOKPLOY_NODE_IMAGE"] = "node:24-bookworm@sha256:" + "a" * 64
+        config = json.loads(model(env).stdout)
+        service = config["services"]["kestra"]
+        self.assertEqual(service["build"]["args"]["NODE_IMAGE"], env["DOKPLOY_NODE_IMAGE"])
+        self.assertNotIn("DOKPLOY_NODE_IMAGE", service["environment"])
+        self.assertNotIn("NODE_IMAGE", service["environment"])
+
     def test_source_build_does_not_run_apt(self):
         dockerfile = (ROOT / "Dockerfile.dokploy").read_text(encoding="utf-8")
         instructions = re.sub(r"\\\r?\n", " ", dockerfile)

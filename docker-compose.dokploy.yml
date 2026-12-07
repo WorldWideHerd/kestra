@@ -29,6 +29,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dokploy
+      args:
+        NODE_IMAGE: ${DOKPLOY_NODE_IMAGE:-public.ecr.aws/docker/library/node:24-bookworm@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc}
     restart: unless-stopped
     stop_grace_period: 6m
     command: ["server", "standalone"]

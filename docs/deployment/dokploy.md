@@ -44,6 +44,16 @@ Build from a normal Git checkout, as Dokploy does. The UI build needs Git histor
 
 The server runs as the non-root `kestra` user, with no added Linux capabilities or host Docker socket. Built-in core tasks work without Docker access. External plugins are not bundled: install the plugins needed by your flows in a derived image/build rather than depending on changes made inside a running container. Docker task runners additionally need an explicitly configured Docker endpoint and shared task working directories; the base deployment does not configure those. Standalone managed-secret resolution does not need separate worker/controller TLS settings. See [managed secrets](../architecture/MANAGED_SECRETS.md) before separating workers.
 
+## Registry connectivity
+
+If the build fails while loading metadata for `public.ecr.aws` with a TLS handshake timeout, the Docker daemon could not reach that registry before compilation started. Select a reachable registry by adding this optional variable in Dokploy's **Environment**, then redeploy:
+
+```dotenv
+DOKPLOY_NODE_IMAGE=node:24-bookworm
+```
+
+This selects the full official Node image on Docker Hub, which includes Git and requires no APT installation during our build. The override is passed only as a Docker build argument. Leave it unset or empty to use the pinned ECR default. For reproducible builds, pin the override to a digest verified on your server after a successful pull. A timeout is a network/connectivity failure; the override helps only if the alternate registry is reachable.
+
 ## Verify the deployment
 
 After startup, sign in, create an Editor and Viewer with different namespace grants, create a managed secret and consume it from a flow, and create a scoped service-account token. Confirm that a Viewer cannot mutate resources, a token cannot reach another namespace, and administrative activity appears in Audit logs. Redeploy and confirm that those resources and stored files remain available.
