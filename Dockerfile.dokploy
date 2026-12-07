@@ -1,17 +1,15 @@
 # syntax=docker/dockerfile:1
 
-ARG NODE_IMAGE=node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:24-bookworm@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
 ARG JAVA_BUILD_IMAGE=eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f
 ARG RUNTIME_IMAGE=ghcr.io/kestra-io/kestra-base:latest-slim@sha256:f71b1df0eb704e72e52de060de71c24c7f96e148c4bc2f91bcafb72842a204e6
 
 FROM ${NODE_IMAGE} AS ui-build
-RUN apt-get update && apt-get install -y --no-install-recommends git \
-    && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/ui
 COPY .git/ /src/.git/
 COPY ui/ ./
 RUN --mount=type=cache,id=kestra-dokploy-npm,target=/root/.npm \
-    npm install --global npm@11.16.0 && npm ci && npm run build
+    git --version && npm install --global npm@11.16.0 && npm ci && npm run build
 
 FROM ${JAVA_BUILD_IMAGE} AS backend-build
 WORKDIR /src

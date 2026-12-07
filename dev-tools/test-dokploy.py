@@ -60,6 +60,12 @@ def model(env):
 
 
 class ComposeTests(unittest.TestCase):
+    def test_source_build_does_not_run_apt(self):
+        dockerfile = (ROOT / "Dockerfile.dokploy").read_text(encoding="utf-8")
+        instructions = re.sub(r"\\\r?\n", " ", dockerfile)
+        for command in re.findall(r"^RUN\s+(.+)$", instructions, re.MULTILINE):
+            self.assertNotRegex(command, r"\bapt(?:-get|itude)?\b")
+
     def test_required_environment_is_rejected_when_missing_or_empty(self):
         for key in REQUIRED:
             for value in (None, ""):
